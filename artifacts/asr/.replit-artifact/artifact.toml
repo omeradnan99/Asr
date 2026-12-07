@@ -1,0 +1,23 @@
+kind = "web"
+previewPath = "/"
+title = "Asr"
+version = "1.0.0"
+id = "artifacts/asr"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20660
+
+[services.development]
+run = "pnpm --filter @workspace/asr run dev"
+
+[services.production]
+serve = "static"
+publicDir = "artifacts/asr/dist"
+build = "pnpm --filter @workspace/asr run build"
+
+[services.env]
+PORT = "20660"
+BASE_PATH = "/"

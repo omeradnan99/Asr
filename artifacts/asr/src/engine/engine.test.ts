@@ -1,0 +1,225 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildTimeline, conflictMinutes, freeWindows, sleepMinutes, withinPermittedRange } from "./schedule";
+import { formatCompact, formatDuration, formatRange, parseClock, spanMinutes, unionIntervals } from "./time";
+import { refineSchedule } from "./optimizer";
+import { EXAMPLE_COMMITMENTS } from "./defaults";
+import { defaultState, loadState, resetState, saveState, STORAGE_KEY, parseState, type StorageLike } from "../store";
+import type { Commitment } from "./types";
+
+const hm = (h: number, m = 0) => h * 60 + m;
+const fixed = (id: string, category: Commitment["category"], start: number, end: number): Commitment => ({
+  id, name: id, category, start, end, flexible: false,
+});
+
+test("durations, including overnight", () => {
+  assert.equal(spanMinutes(hm(9), hm(17)), 480);
+  assert.equal(spanMinutes(hm(22), hm(6)), 480);
+  assert.equal(spanMinutes(hm(5), hm(5)), 0);
+  assert.equal(spanMinutes(-1, 20), 0);
+  assert.equal(spanMinutes(hm(1), 1440), 0);
+});
+
+test("clock parsing and formatting", () => {
+  assert.equal(parseClock("05:30"), 330);
+  assert.equal(parseClock("24:00"), null);
+  assert.equal(parseClock("7:5"), null);
+  assert.equal(formatRange(hm(5, 30), hm(6, 15)), "5:30–6:15 AM");
+  assert.equal(formatRange(hm(23), hm(1)), "11:00 PM–1:00 AM");
+  assert.equal(formatDuration(90), "1 hour 30 minutes");
+  assert.equal(formatCompact(225), "3h 45m");
+});
+
+test("overnight sleep wraps and is one free-time-safe block", () => {
+  const t = buildTimeline([fixed("s", "sleep", hm(22), hm(6))], 15);
+  assert.equal(t.sleepMinutes, 480);
+  assert.equal(t.freeMinutes, 960);
+  const sleepSeg = t.segments.find((s) => s.kind === "sleep")!;
+  assert.equal(sleepSeg.start, hm(22));
+  assert.equal(sleepSeg.duration, 480);
+  assert.equal(sleepSeg.end, hm(22) + 480);
+});
+
+test("segments always account for exactly 1,440 minutes", () => {
+  for (const list of [[], EXAMPLE_COMMITMENTS, [fixed("a", "work", 0, hm(23, 59))]]) {
+    const t = buildTimeline(list, 15);
+    assert.equal(t.segments.reduce((n, s) => n + s.duration, 0), 1440);
+    assert.equal(t.occupiedMinutes + t.freeMinutes, 1440);
+  }
+});
+
+test("overlaps are never double counted and are flagged", () => {
+  const list = [fixed("a", "work", hm(9), hm(12)), fixed("b", "other", hm(11), hm(13))];
+  const t = buildTimeline(list, 15);
+  assert.equal(t.occupiedMinutes, 240);
+  assert.equal(conflictMinutes(list), 60);
+  assert.equal(t.conflicts[0].minutes, 60);
+  assert.ok(t.segments.some((s) => s.kind === "conflict" && s.duration === 60));
+  assert.equal(t.segments.reduce((n, s) => n + s.duration, 0), 1440);
+});
+
+test("adjacent commitments leave no gap and no conflict", () => {
+  const list = [fixed("a", "work", hm(9), hm(12)), fixed("b", "other", hm(12), hm(13))];
+  const t = buildTimeline(list, 15);
+  assert.equal(t.conflicts.length, 0);
+  assert.equal(unionIntervals([{ start: 0, end: 10 }, { start: 10, end: 20 }]).length, 1);
+  assert.equal(t.occupiedMinutes, 240);
+});
+
+test("free windows: wrap-around merge and meaningful threshold", () => {
+  const list = [fixed("a", "work", hm(1), hm(23)), fixed("b", "other", hm(23, 10), hm(23, 50))];
+  const w = freeWindows(list, 15);
+  const wrap = w.find((x) => x.start === hm(23, 50))!;
+  assert.equal(wrap.duration, 70);
+  assert.equal(wrap.end, hm(25));
+  const short = w.find((x) => x.start === hm(23))!;
+  assert.equal(short.duration, 10);
+  assert.equal(short.meaningful, false);
+  const t = buildTimeline(list, 15);
+  assert.equal(t.freeMinutes, 80);
+  assert.equal(t.meaningfulMinutes, 70);
+  assert.equal(t.longestMinutes, 70);
+});
+
+test("empty and fully occupied schedules", () => {
+  const empty = buildTimeline([], 15);
+  assert.equal(empty.freeMinutes, 1440);
+  assert.equal(empty.windows.length, 1);
+  assert.equal(empty.windows[0].duration, 1440);
+  const full = buildTimeline(
+    [fixed("a", "work", 0, hm(12)), fixed("b", "sleep", hm(12), 0 + 1439), fixed("c", "other", 1439, 0)],
+    15,
+  );
+  assert.equal(full.freeMinutes, 0);
+  assert.equal(full.windows.length, 0);
+  assert.equal(full.meaningfulMinutes, 0);
+});
+
+test("invalid commitments are ignored by the engine", () => {
+  const t = buildTimeline([fixed("zero", "work", hm(5), hm(5))], 15);
+  assert.equal(t.freeMinutes, 1440);
+});
+
+test("split sleep is summed without double counting", () => {
+  const list = [fixed("n", "sleep", hm(23), hm(4)), fixed("nap", "sleep", hm(14), hm(15)), fixed("n2", "sleep", hm(3), hm(5))];
+  assert.equal(sleepMinutes(list), 6 * 60 + 60);
+});
+
+test("example schedule is clean and has a sensible total", () => {
+  const t = buildTimeline(EXAMPLE_COMMITMENTS, 15);
+  assert.equal(t.conflicts.length, 0);
+  assert.equal(t.sleepMinutes, 480);
+  assert.equal(t.meaningfulMinutes, 255);
+  assert.equal(t.longestMinutes, 180);
+});
+
+test("optimizer keeps fixed commitments, ranges, durations and sleep", () => {
+  const before = EXAMPLE_COMMITMENTS;
+  const r = refineSchedule(before, { sleepTargetMinutes: 480, minWindowMinutes: 15 });
+  assert.ok(["improved", "no_improvement"].includes(r.status));
+  r.proposed.forEach((c, i) => {
+    assert.equal(spanMinutes(c.start, c.end), spanMinutes(before[i].start, before[i].end));
+    if (!c.flexible) {
+      assert.equal(c.start, before[i].start);
+      assert.equal(c.end, before[i].end);
+    } else {
+      assert.ok(withinPermittedRange(c), `${c.name} stays in range`);
+      assert.equal(c.start % 15, 0);
+    }
+  });
+  assert.ok(sleepMinutes(r.proposed) >= sleepMinutes(before));
+  assert.equal(conflictMinutes(r.proposed), 0);
+  const a = buildTimeline(r.original, 15);
+  const b = buildTimeline(r.proposed, 15);
+  assert.ok(b.longestMinutes >= a.longestMinutes);
+  assert.ok(b.meaningfulMinutes >= a.meaningfulMinutes);
+});
+
+test("optimizer consolidates gaps when it safely can", () => {
+  const list: Commitment[] = [
+    fixed("sleep", "sleep", hm(22), hm(6)),
+    fixed("work", "work", hm(9), hm(12)),
+    { id: "errand", name: "Errand", category: "other", start: hm(14), end: hm(15), flexible: true, earliest: hm(12), latest: hm(17) },
+    fixed("masjid", "masjid", hm(17), hm(22)),
+  ];
+  const r = refineSchedule(list, { sleepTargetMinutes: 480, minWindowMinutes: 15 });
+  assert.equal(r.status, "improved");
+  const before = buildTimeline(list, 15).longestMinutes;
+  const after = buildTimeline(r.proposed, 15).longestMinutes;
+  assert.ok(after > before);
+  assert.ok(withinPermittedRange(r.proposed[2]));
+});
+
+test("optimizer handles ranges that wrap past midnight", () => {
+  const list: Commitment[] = [
+    fixed("sleep", "sleep", hm(1), hm(9)),
+    fixed("work", "work", hm(10), hm(18)),
+    { id: "late", name: "Late task", category: "other", start: hm(23), end: hm(23, 45), flexible: true, earliest: hm(21), latest: hm(1) },
+  ];
+  const r = refineSchedule(list, { sleepTargetMinutes: 480, minWindowMinutes: 15 });
+  r.proposed.forEach((c) => assert.ok(withinPermittedRange(c)));
+  assert.equal(sleepMinutes(r.proposed), 480);
+});
+
+test("optimizer never reduces sleep and refuses when sleep is below target", () => {
+  const list: Commitment[] = [
+    fixed("sleep", "sleep", hm(0), hm(5)),
+    { id: "t", name: "Task", category: "other", start: hm(6), end: hm(7), flexible: true, earliest: hm(5), latest: hm(9) },
+  ];
+  const r = refineSchedule(list, { sleepTargetMinutes: 480, minWindowMinutes: 15 });
+  assert.equal(r.status, "sleep_below_target");
+  assert.equal(r.changes.length, 0);
+});
+
+test("optimizer reports no improvement honestly", () => {
+  const list: Commitment[] = [fixed("sleep", "sleep", hm(22), hm(6)), fixed("work", "work", hm(9), hm(17))];
+  const r = refineSchedule(list, { sleepTargetMinutes: 480, minWindowMinutes: 15 });
+  assert.equal(r.status, "no_improvement");
+  assert.deepEqual(r.proposed, r.original);
+});
+
+test("optimizer rejects invalid input", () => {
+  assert.equal(refineSchedule([], { sleepTargetMinutes: 480, minWindowMinutes: 15 }).status, "invalid");
+  const bad = [{ ...fixed("x", "work", 10, 10) }];
+  assert.equal(refineSchedule(bad, { sleepTargetMinutes: 0, minWindowMinutes: 15 }).status, "invalid");
+});
+
+function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
+  const data = { ...initial };
+  return {
+    data,
+    getItem: (k) => (k in data ? data[k] : null),
+    setItem: (k, v) => { data[k] = v; },
+    removeItem: (k) => { delete data[k]; },
+  };
+}
+
+test("local persistence round-trips and resets", () => {
+  const storage = memoryStorage();
+  const state = defaultState();
+  state.commitments.push(fixed("custom", "work", hm(13), hm(14)));
+  state.settings.sleepTargetMinutes = 420;
+  state.isExample = false;
+  assert.equal(saveState(storage, state), true);
+  const loaded = loadState(storage);
+  assert.equal(loaded.commitments.length, state.commitments.length);
+  assert.equal(loaded.settings.sleepTargetMinutes, 420);
+  assert.equal(loaded.isExample, false);
+  assert.equal(resetState(storage).isExample, true);
+  assert.equal(storage.data[STORAGE_KEY], undefined);
+});
+
+test("corrupt or unavailable storage falls back to the example", () => {
+  assert.equal(loadState(memoryStorage({ [STORAGE_KEY]: "{not json" })).isExample, true);
+  assert.equal(loadState(null).isExample, true);
+  const throwing: StorageLike = {
+    getItem() { throw new Error("denied"); },
+    setItem() { throw new Error("quota"); },
+    removeItem() { throw new Error("denied"); },
+  };
+  assert.equal(loadState(throwing).isExample, true);
+  assert.equal(saveState(throwing, defaultState()), false);
+  const s = parseState(JSON.stringify({ commitments: [{ id: 1 }, { id: "a", name: "x", category: "work", start: 5, end: 5, flexible: false }], settings: { sleepTargetMinutes: 99999 } }));
+  assert.equal(s.commitments.length, 0);
+  assert.equal(s.settings.sleepTargetMinutes, 480);
+});
