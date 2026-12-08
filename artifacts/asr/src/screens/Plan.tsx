@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Ribbon } from "../components/Ribbon";
 import { ScheduleQuiz } from "../components/ScheduleQuiz";
+import type { QuizAnswers } from "../engine/quiz";
 import { buildTimeline } from "../engine/schedule";
 import type { Commitment, Segment, Settings } from "../engine/types";
 import type { AppState } from "../store";
@@ -10,7 +11,11 @@ interface Props {
   storageOk: boolean;
   onAddNew: (defaultStart?: number, defaultEnd?: number) => void;
   onEditCommitment: (c: Commitment) => void;
-  onCompleteQuiz: (commitments: Commitment[], settingsPatch: Partial<Settings>) => void;
+  onCompleteQuiz: (
+    commitments: Commitment[],
+    settingsPatch: Partial<Settings>,
+    quizAnswers: QuizAnswers,
+  ) => void;
 }
 
 export function Plan({ state, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
@@ -27,8 +32,9 @@ export function Plan({ state, storageOk, onAddNew, onEditCommitment, onCompleteQ
     return (
       <ScheduleQuiz
         settings={settings}
-        onComplete={(nextCommitments, patch) => {
-          onCompleteQuiz(nextCommitments, patch);
+        initialAnswers={state.quizAnswers}
+        onComplete={(nextCommitments, patch, answers) => {
+          onCompleteQuiz(nextCommitments, patch, answers);
           setShowQuiz(false);
         }}
         onSkip={() => setShowQuiz(false)}

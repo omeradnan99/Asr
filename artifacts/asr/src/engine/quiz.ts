@@ -3,6 +3,17 @@ import type { PrayerTimes } from "./prayers";
 import { mod, spanMinutes } from "./time";
 import type { Commitment } from "./types";
 
+function splitCircular(start: number, end: number): [number, number][] {
+  const s = mod(start);
+  const e = mod(end);
+  if (s === e) return [];
+  if (s < e) return [[s, e]];
+  return [
+    [s, 1440],
+    [0, e],
+  ];
+}
+
 export interface QuizAnswers {
   /** Minutes before Fajr that Suhoor starts (e.g. 45). Set 0 to skip Suhoor. */
   suhoorDuration: number;
@@ -29,6 +40,13 @@ export interface QuizAnswers {
   taraweehDuration: number;
 }
 
+export interface WorkOverlapFlag {
+  kind: "suhoor_fajr" | "iftar_maghrib";
+  label: string;
+  windowStart: number;
+  windowEnd: number;
+}
+
 export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
   const suhoorDuration = 45;
   const wakeUp = mod(prayers.Fajr - suhoorDuration);
@@ -53,19 +71,79 @@ export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
   };
 }
 
+/** True if two circular day intervals [aStart, aEnd) and [bStart, bEnd) overlap by at least 1 minute. */
+function circularIntervalsOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): boolean {
+  const aSegs = splitCircular(aStart, aEnd);
+  const bSegs = splitCircular(bStart, bEnd);
+  for (const [as, ae] of aSegs) {
+    for (const [bs, be] of bSegs) {
+      if (as < be && bs < ae) return true;
+    }
+  }
+  return false;
+}
+
+/** Flag if Work overlaps with Suhoor/Fajr or Iftar/Maghrib. */
+export function detectWorkOverlaps(
+  answers: QuizAnswers,
+  prayers: PrayerTimes,
+): WorkOverlapFlag[] {
+  if (!answers.hasWork || spanMinutes(answers.workStart, answers.workEnd) <= 0) {
+    return [];
+  }
+  const flags: WorkOverlapFlag[] = [];
+
+  const suhoorFajrStart =
+    answers.suhoorDuration > 0 ? mod(prayers.Fajr - answers.suhoorDuration) : prayers.Fajr;
+  const suhoorFajrEnd = mod(prayers.Fajr + PRAYER_DURATION);
+  if (circularIntervalsOverlap(answers.workStart, answers.workEnd, suhoorFajrStart, suhoorFajrEnd)) {
+    flags.push({
+      kind: "suhoor_fajr",
+      label: answers.suhoorDuration > 0 ? "Suhoor / Fajr" : "Fajr",
+      windowStart: suhoorFajrStart,
+      windowEnd: suhoorFajrEnd,
+    });
+  }
+
+  const maghribIftarStart = prayers.Maghrib;
+  const maghribIftarEnd = mod(prayers.Maghrib + PRAYER_DURATION + answers.iftarDuration);
+  if (
+    circularIntervalsOverlap(answers.workStart, answers.workEnd, maghribIftarStart, maghribIftarEnd)
+  ) {
+    flags.push({
+      kind: "iftar_maghrib",
+      label: answers.iftarDuration > 0 ? "Iftar / Maghrib" : "Maghrib",
+      windowStart: maghribIftarStart,
+      windowEnd: maghribIftarEnd,
+    });
+  }
+
+  return flags;
+}
+
 /**
- * Splits a daytime block [start, end) cleanly around any 15-minute prayer windows it overlaps,
- * so the resulting schedule has zero prayer conflicts.
+ * Splits a block [start, end) cleanly around any pause intervals (Dhuhr, Asr, Midday Nap),
+ * preserving wrap-around spans when end < start.
  */
-function splitAroundPrayers(
+function splitAroundPauses(
   start: number,
   end: number,
-  prayers: { start: number; end: number }[],
+  pauses: { start: number; end: number }[],
 ): { start: number; end: number }[] {
-  if (end <= start) return [{ start, end }];
-  let pieces = [{ start, end }];
-  for (const p of prayers) {
-    if (p.end <= p.start) continue;
+  const baseSegs = splitCircular(start, end).map(([s, e]) => ({ start: s, end: e }));
+  const pauseSegs: { start: number; end: number }[] = [];
+  for (const p of pauses) {
+    for (const [ps, pe] of splitCircular(p.start, p.end)) {
+      pauseSegs.push({ start: ps, end: pe });
+    }
+  }
+  let pieces = baseSegs;
+  for (const p of pauseSegs) {
     const next: { start: number; end: number }[] = [];
     for (const seg of pieces) {
       if (p.end <= seg.start || p.start >= seg.end) {
@@ -80,7 +158,7 @@ function splitAroundPrayers(
   return pieces.filter((seg) => seg.end - seg.start >= 15);
 }
 
-/** Build a clean, conflict-free schedule of the 12 standardized activities from chronological quiz answers. */
+/** Build a schedule of the 12 standardized activities from chronological quiz answers. */
 export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes): Commitment[] {
   const list: Commitment[] = [];
 
@@ -117,10 +195,8 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     ["Maghrib", prayers.Maghrib],
     ["Isha", prayers.Isha],
   ];
-  const prayerIntervals: { start: number; end: number }[] = [];
   for (const [name, start] of prayerEntries) {
     const end = mod(start + PRAYER_DURATION);
-    prayerIntervals.push({ start, end });
     list.push({
       id: `q-${name.toLowerCase()}`,
       name,
@@ -131,9 +207,20 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     });
   }
 
-  // 4. Work (automatically splits cleanly around Dhuhr/Asr if overlapping)
+  // 4. Work (pauses cleanly around Dhuhr, Asr, and Midday Nap; preserves Suhoor/Fajr & Iftar/Maghrib overlaps so they are flagged)
+  const workPauses: { start: number; end: number }[] = [
+    { start: prayers.Dhuhr, end: mod(prayers.Dhuhr + PRAYER_DURATION) },
+    { start: prayers.Asr, end: mod(prayers.Asr + PRAYER_DURATION) },
+  ];
+  if (answers.hasNap && answers.napDuration > 0) {
+    workPauses.push({
+      start: mod(answers.napStart),
+      end: mod(answers.napStart + answers.napDuration),
+    });
+  }
+
   if (answers.hasWork && spanMinutes(answers.workStart, answers.workEnd) > 0) {
-    const workPieces = splitAroundPrayers(answers.workStart, answers.workEnd, prayerIntervals);
+    const workPieces = splitAroundPauses(answers.workStart, answers.workEnd, workPauses);
     workPieces.forEach((piece, idx) => {
       const flex = answers.workFlexible && workPieces.length === 1;
       list.push({

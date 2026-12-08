@@ -574,6 +574,15 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   color: rgba(184, 198, 227, 0.65);
   margin-top: -16px;
 }
+.quiz-flags {
+  display: grid;
+  gap: 4px;
+  margin-top: -12px;
+}
+.quiz-flag {
+  font-size: 13px;
+  color: var(--sand-glow);
+}
 
 .quiz-row {
   display: grid;

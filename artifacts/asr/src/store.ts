@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, EXAMPLE_COMMITMENTS } from "./engine/defaults";
+import type { QuizAnswers } from "./engine/quiz";
 import { isValidMinute } from "./engine/time";
 import type { Category, Commitment, JuristicSchool, PrayerMethod, Settings, UserLocation } from "./engine/types";
 
@@ -7,6 +8,8 @@ export const STORAGE_KEY = "asr.v2";
 export interface AppState {
   commitments: Commitment[];
   settings: Settings;
+  /** Saved guided setup answers so users can reopen and edit without starting over */
+  quizAnswers?: QuizAnswers;
   /** true while the schedule is still the untouched example */
   isExample: boolean;
 }
@@ -63,6 +66,56 @@ function sanitizeLocation(raw: unknown): UserLocation | undefined {
   return { label: r.label.slice(0, 80), lat, lng, ...(tz ? { tz } : {}) };
 }
 
+function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const num = (v: unknown, min: number, max: number) =>
+    typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? Math.round(v) : null;
+  const suhoorDuration = num(r.suhoorDuration, 0, 180);
+  const wakeUp = isValidMinute(r.wakeUp) ? r.wakeUp : null;
+  const bedtime = isValidMinute(r.bedtime) ? r.bedtime : null;
+  const workStart = isValidMinute(r.workStart) ? r.workStart : null;
+  const workEnd = isValidMinute(r.workEnd) ? r.workEnd : null;
+  const napStart = isValidMinute(r.napStart) ? r.napStart : null;
+  const napDuration = num(r.napDuration, 0, 240);
+  const workoutStart = isValidMinute(r.workoutStart) ? r.workoutStart : null;
+  const workoutDuration = num(r.workoutDuration, 0, 240);
+  const iftarDuration = num(r.iftarDuration, 0, 180);
+  const taraweehDuration = num(r.taraweehDuration, 0, 240);
+  if (
+    suhoorDuration === null ||
+    wakeUp === null ||
+    bedtime === null ||
+    workStart === null ||
+    workEnd === null ||
+    napStart === null ||
+    napDuration === null ||
+    workoutStart === null ||
+    workoutDuration === null ||
+    iftarDuration === null ||
+    taraweehDuration === null
+  ) {
+    return undefined;
+  }
+  return {
+    suhoorDuration,
+    wakeUp,
+    bedtime,
+    hasWork: r.hasWork === true,
+    workStart,
+    workEnd,
+    workFlexible: r.workFlexible === true,
+    hasNap: r.hasNap === true,
+    napStart,
+    napDuration,
+    hasWorkout: r.hasWorkout === true,
+    workoutStart,
+    workoutDuration,
+    iftarDuration,
+    taraweehDuration,
+  };
+}
+
 /** Parse stored JSON, falling back to the example for anything unusable. */
 export function parseState(text: string | null): AppState {
   if (!text) return defaultState();
@@ -81,9 +134,11 @@ export function parseState(text: string | null): AppState {
       : DEFAULT_SETTINGS.prayerMethod;
     const juristicSchool: JuristicSchool = s.juristicSchool === "hanafi" ? "hanafi" : "standard";
     const location = sanitizeLocation(s.location);
+    const quizAnswers = sanitizeQuizAnswers(data.quizAnswers);
     return {
       commitments: isExample ? EXAMPLE_COMMITMENTS.map((c) => ({ ...c })) : commitments,
       isExample,
+      ...(quizAnswers ? { quizAnswers } : {}),
       settings: {
         sleepTargetMinutes:
           Number.isFinite(sleep) && sleep >= 120 && sleep <= 840

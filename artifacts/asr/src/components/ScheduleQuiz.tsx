@@ -7,21 +7,31 @@ import {
   nearestCityLabel,
   type PrayerTimes,
 } from "../engine/prayers";
-import { buildScheduleFromQuiz, defaultQuizAnswers, type QuizAnswers } from "../engine/quiz";
+import {
+  buildScheduleFromQuiz,
+  defaultQuizAnswers,
+  detectWorkOverlaps,
+  type QuizAnswers,
+} from "../engine/quiz";
 import { buildTimeline } from "../engine/schedule";
 import { formatCompact, formatTime, mod, parseClock, toClock } from "../engine/time";
 import type { Commitment, JuristicSchool, PrayerMethod, Settings, UserLocation } from "../engine/types";
 
 interface Props {
   settings: Settings;
-  onComplete: (commitments: Commitment[], settingsPatch: Partial<Settings>) => void;
+  initialAnswers?: QuizAnswers;
+  onComplete: (
+    commitments: Commitment[],
+    settingsPatch: Partial<Settings>,
+    answers: QuizAnswers,
+  ) => void;
   onSkip: () => void;
 }
 
 const STEPS = [
   { id: "location", label: "Location", title: "Where are you spending Ramadan?", sub: "Local 15-minute prayer windows, calculated privately on this device." },
   { id: "morning", label: "Pre-dawn", title: "How does your morning begin?", sub: "Suhoor sits right before Fajr so your pre-dawn stays unhurried." },
-  { id: "midday", label: "Work & Midday", title: "What shapes the middle of your day?", sub: "Work pauses automatically for Dhuhr. Add a midday nap if you rest." },
+  { id: "midday", label: "Work & Midday", title: "What shapes the middle of your day?", sub: "Work pauses automatically for Dhuhr, Asr, and a midday nap." },
   { id: "evening", label: "Afternoon & Iftar", title: "How do you move toward sunset?", sub: "Add an optional workout and choose how long you take for Iftar." },
   { id: "night", label: "Night & Sleep", title: "How does your night close?", sub: "Set Taraweeh after Isha and the time you wind down for sleep." },
 ] as const;
@@ -29,7 +39,7 @@ const STEPS = [
 const FADE_OUT_MS = 180;
 const EXIT_FADE_MS = 260;
 
-export function ScheduleQuiz({ settings, onComplete, onSkip }: Props) {
+export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: Props) {
   const [step, setStep] = useState(0);
   const [stepPhase, setStepPhase] = useState<"in" | "out">("in");
   const [exiting, setExiting] = useState(false);
@@ -66,7 +76,14 @@ export function ScheduleQuiz({ settings, onComplete, onSkip }: Props) {
     [location.lat, location.lng, location.tz, method, school],
   );
 
-  const [answers, setAnswers] = useState<QuizAnswers>(() => defaultQuizAnswers(prayers));
+  const [answers, setAnswers] = useState<QuizAnswers>(() =>
+    initialAnswers ? { ...initialAnswers } : defaultQuizAnswers(prayers),
+  );
+
+  const workOverlaps = useMemo(
+    () => detectWorkOverlaps(answers, prayers),
+    [answers, prayers],
+  );
 
   const patchAnswers = (patch: Partial<QuizAnswers>) =>
     setAnswers((cur) => ({ ...cur, ...patch }));
@@ -152,11 +169,15 @@ export function ScheduleQuiz({ settings, onComplete, onSkip }: Props) {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     setExiting(true);
     timerRef.current = window.setTimeout(() => {
-      onComplete(previewCommitments, {
-        location,
-        prayerMethod: method,
-        juristicSchool: school,
-      });
+      onComplete(
+        previewCommitments,
+        {
+          location,
+          prayerMethod: method,
+          juristicSchool: school,
+        },
+        answers,
+      );
     }, EXIT_FADE_MS);
   };
 
@@ -332,38 +353,51 @@ export function ScheduleQuiz({ settings, onComplete, onSkip }: Props) {
                 </div>
 
                 {answers.hasWork && (
-                  <div className="quiz-time-pair">
-                    <div className="quiz-row">
-                      <label className="quiz-label" htmlFor="q-work-start">
-                        From
-                      </label>
-                      <input
-                        id="q-work-start"
-                        className="quiz-bare-time"
-                        type="time"
-                        value={toClock(answers.workStart)}
-                        onChange={(e) => {
-                          const parsed = parseClock(e.target.value);
-                          if (parsed !== null) patchAnswers({ workStart: parsed });
-                        }}
-                      />
+                  <>
+                    <div className="quiz-time-pair">
+                      <div className="quiz-row">
+                        <label className="quiz-label" htmlFor="q-work-start">
+                          From
+                        </label>
+                        <input
+                          id="q-work-start"
+                          className="quiz-bare-time"
+                          type="time"
+                          value={toClock(answers.workStart)}
+                          onChange={(e) => {
+                            const parsed = parseClock(e.target.value);
+                            if (parsed !== null) patchAnswers({ workStart: parsed });
+                          }}
+                        />
+                      </div>
+                      <div className="quiz-row">
+                        <label className="quiz-label" htmlFor="q-work-end">
+                          To
+                        </label>
+                        <input
+                          id="q-work-end"
+                          className="quiz-bare-time"
+                          type="time"
+                          value={toClock(answers.workEnd)}
+                          onChange={(e) => {
+                            const parsed = parseClock(e.target.value);
+                            if (parsed !== null) patchAnswers({ workEnd: parsed });
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="quiz-row">
-                      <label className="quiz-label" htmlFor="q-work-end">
-                        To
-                      </label>
-                      <input
-                        id="q-work-end"
-                        className="quiz-bare-time"
-                        type="time"
-                        value={toClock(answers.workEnd)}
-                        onChange={(e) => {
-                          const parsed = parseClock(e.target.value);
-                          if (parsed !== null) patchAnswers({ workEnd: parsed });
-                        }}
-                      />
-                    </div>
-                  </div>
+
+                    {workOverlaps.length > 0 && (
+                      <div className="quiz-flags" role="status">
+                        {workOverlaps.map((flag) => (
+                          <p key={flag.kind} className="quiz-flag">
+                            Work overlaps with {flag.label} ({formatTime(flag.windowStart)} –{" "}
+                            {formatTime(flag.windowEnd)}).
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
 
                 <div className="quiz-row">
@@ -516,6 +550,17 @@ export function ScheduleQuiz({ settings, onComplete, onSkip }: Props) {
                   />
                 </div>
 
+                {workOverlaps.length > 0 && (
+                  <div className="quiz-flags" role="status">
+                    {workOverlaps.map((flag) => (
+                      <p key={flag.kind} className="quiz-flag">
+                        Work overlaps with {flag.label} ({formatTime(flag.windowStart)} –{" "}
+                        {formatTime(flag.windowEnd)}).
+                      </p>
+                    ))}
+                  </div>
+                )}
+
                 <div className="quiz-summary-plain" aria-live="polite">
                   <div>
                     <span className="quiz-label">Personal time</span>
@@ -546,7 +591,7 @@ export function ScheduleQuiz({ settings, onComplete, onSkip }: Props) {
             </button>
           ) : (
             <button type="button" className="quiz-nav-next" onClick={handleFinish}>
-              Build my day
+              {initialAnswers ? "Save changes" : "Build my day"}
             </button>
           )}
         </div>

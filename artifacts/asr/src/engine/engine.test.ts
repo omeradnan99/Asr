@@ -5,7 +5,7 @@ import { formatCompact, formatDuration, formatRange, parseClock, spanMinutes, un
 import { refineSchedule } from "./optimizer";
 import { EXAMPLE_COMMITMENTS } from "./defaults";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./prayers";
-import { buildScheduleFromQuiz, defaultQuizAnswers } from "./quiz";
+import { buildScheduleFromQuiz, defaultQuizAnswers, detectWorkOverlaps } from "./quiz";
 import { defaultState, loadState, resetState, saveState, STORAGE_KEY, parseState, type StorageLike } from "../store";
 import type { Commitment } from "./types";
 
@@ -284,4 +284,85 @@ test("guided questionnaire builds a conflict-free schedule with 15-minute prayer
     assert.equal(spanMinutes(p.start, p.end), 15);
   }
   assert.ok(timeline.meaningfulMinutes > 0);
+});
+
+test("work pauses cleanly around Midday Nap with zero conflict", () => {
+  const prayers = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "standard",
+    date: new Date(2026, 2, 15),
+    tzOffsetHours: -5,
+  });
+  const answers = {
+    ...defaultQuizAnswers(prayers),
+    hasWork: true,
+    workStart: 9 * 60,
+    workEnd: 17 * 60,
+    hasNap: true,
+    napStart: 14 * 60,
+    napDuration: 45,
+    hasWorkout: false,
+  };
+  const schedule = buildScheduleFromQuiz(answers, prayers);
+  const timeline = buildTimeline(schedule, 15);
+  assert.equal(timeline.conflicts.length, 0);
+  assert.ok(schedule.some((c) => c.name === "Midday Nap" && c.start === 14 * 60));
+});
+
+test("detectWorkOverlaps flags Suhoor/Fajr and Iftar/Maghrib overlaps", () => {
+  const prayers = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "standard",
+    date: new Date(2026, 2, 15),
+    tzOffsetHours: -5,
+  });
+  // Daytime work extending through Maghrib/Iftar
+  const eveningFlags = detectWorkOverlaps(
+    { ...defaultQuizAnswers(prayers), workStart: 12 * 60, workEnd: 20 * 60 },
+    prayers,
+  );
+  assert.deepEqual(
+    eveningFlags.map((f) => f.kind),
+    ["iftar_maghrib"],
+  );
+
+  // Overnight shift overlapping Suhoor/Fajr
+  const overnightFlags = detectWorkOverlaps(
+    { ...defaultQuizAnswers(prayers), workStart: 23 * 60, workEnd: 7 * 60 },
+    prayers,
+  );
+  assert.deepEqual(
+    overnightFlags.map((f) => f.kind),
+    ["suhoor_fajr"],
+  );
+});
+
+test("guided setup answers round-trip through local persistence", () => {
+  const mem = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      mem.set(k, v);
+    },
+    removeItem: (k: string) => {
+      mem.delete(k);
+    },
+  };
+  const prayers = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "standard",
+    date: new Date(2026, 2, 15),
+    tzOffsetHours: -5,
+  });
+  const quizAnswers = { ...defaultQuizAnswers(prayers), hasNap: true, napDuration: 45 };
+  const saved = { ...defaultState(), isExample: false, quizAnswers };
+  assert.equal(saveState(storage, saved), true);
+  const loaded = loadState(storage);
+  assert.deepEqual(loaded.quizAnswers, quizAnswers);
 });

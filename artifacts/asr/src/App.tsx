@@ -6,6 +6,7 @@ import { Refine } from "./screens/Refine";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
+import type { QuizAnswers } from "./engine/quiz";
 import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
 
@@ -85,10 +86,15 @@ export default function App() {
       };
     });
 
-  const handleCompleteQuiz = (commitments: Commitment[], settingsPatch: Partial<Settings>) =>
+  const handleCompleteQuiz = (
+    commitments: Commitment[],
+    settingsPatch: Partial<Settings>,
+    quizAnswers: QuizAnswers,
+  ) =>
     setState((st) => ({
       ...st,
       commitments,
+      quizAnswers,
       settings: { ...st.settings, ...settingsPatch },
       isExample: false,
     }));
