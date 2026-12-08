@@ -1,12 +1,14 @@
 import { useId, useState } from "react";
-import { KIND_COLOR } from "../colors";
 import { KIND_LABEL } from "../engine/schedule";
 import { formatDuration, formatRange } from "../engine/time";
 import type { Segment, Timeline } from "../engine/types";
+import { DEFAULT_ANCHORS, skyColorAt, type SkyAnchors } from "../sky";
 
 const C = 200;
-const R = 140;
-const W = 22;
+const R = 144;
+const W = 28;
+const SLICE = 10;
+const DRAW_MS = 1200;
 
 function point(minute: number, r: number): [number, number] {
   const t = (minute / 1440) * Math.PI * 2 - Math.PI / 2;
@@ -27,67 +29,75 @@ export function segmentLabel(s: Segment): string {
   return `${KIND_LABEL[s.kind]}${names}, ${range}, ${formatDuration(s.duration)}`;
 }
 
+export interface PrayerMark {
+  name: string;
+  minute: number;
+}
+
 interface Props {
   timeline: Timeline;
   selected: number | null;
   onSelect: (index: number | null) => void;
   now?: number;
+  anchors?: SkyAnchors;
+  prayerMarks?: PrayerMark[];
   children: React.ReactNode;
 }
 
-export function Radial({ timeline, selected, onSelect, now, children }: Props) {
+const HOUR_LABELS: [number, string][] = [
+  [0, "12 AM"],
+  [720, "12 PM"],
+];
+
+/** The day as a ring of sky: commitments are painted in the colour of their hour, free time is light. */
+export function Radial({
+  timeline,
+  selected,
+  onSelect,
+  now,
+  anchors = DEFAULT_ANCHORS,
+  prayerMarks = [],
+  children,
+}: Props) {
   const uid = useId().replace(/:/g, "");
   const [hovered, setHovered] = useState<number | null>(null);
   const hasNow = typeof now === "number";
-  const [nx, ny] = hasNow ? point(now, R + W / 2 + 11) : [0, 0];
-  const [tx1, ty1] = hasNow ? point(now, R + W / 2 + 3) : [0, 0];
-
-  const labels: [number, string, "start" | "middle" | "end"][] = [
-    [0, "12 AM", "middle"],
-    [360, "6 AM", "start"],
-    [720, "12 PM", "middle"],
-    [1080, "6 PM", "end"],
-  ];
+  const inner = R - W / 2;
+  const outer = R + W / 2;
+  const [hx1, hy1] = hasNow ? point(now, inner - 9) : [0, 0];
+  const [hx2, hy2] = hasNow ? point(now, outer + 9) : [0, 0];
+  const nowColor = hasNow ? skyColorAt(now, anchors) : skyColorAt(0, anchors);
 
   return (
     <div className="timepiece">
-      <svg viewBox="0 0 400 400" role="group" aria-label="24-hour celestial timepiece. Select a segment for details.">
+      <svg viewBox="-24 -14 448 428" role="group" aria-label="24-hour dial of your day. Select a segment for details.">
         <defs>
-          {/* Clean dark inner dial */}
           <radialGradient id={`lens${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0" stopColor="#090F1E" stopOpacity="0.88" />
-            <stop offset="1" stopColor="#060912" stopOpacity="0.94" />
+            <stop offset="0" stopColor="#070b18" stopOpacity="0.9" />
+            <stop offset="0.72" stopColor="#070b18" stopOpacity="0.78" />
+            <stop offset="1" stopColor={nowColor} stopOpacity="0.3" />
           </radialGradient>
 
-          {/* Sculptural moonlit specular rim */}
-          <linearGradient id={`outerRim${uid}`} x1="0.85" y1="0" x2="0.15" y2="1">
-            <stop offset="0" stopColor="#B8C6E3" stopOpacity="0.58" />
-            <stop offset="0.35" stopColor="#6C86B7" stopOpacity="0.28" />
-            <stop offset="0.7" stopColor="#355B67" stopOpacity="0.12" />
-            <stop offset="1" stopColor="#C8B79A" stopOpacity="0.22" />
-          </linearGradient>
-
-          <linearGradient id={`innerRim${uid}`} x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0" stopColor="#E7EAF2" stopOpacity="0.32" />
-            <stop offset="0.5" stopColor="#6C86B7" stopOpacity="0.10" />
-            <stop offset="1" stopColor="#C8B79A" stopOpacity="0.18" />
-          </linearGradient>
-
-          {/* Champagne-silver luminous gradient for personal time */}
-          <linearGradient id={`moonlight${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#F2F4F8" />
-            <stop offset="0.55" stopColor="#E7DFD1" />
-            <stop offset="1" stopColor="#C8B79A" />
+          <linearGradient id={`light${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="0.6" stopColor="#f6efe0" />
+            <stop offset="1" stopColor="#e9d6ae" />
           </linearGradient>
 
           <pattern id={`hatch${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="#11182B" />
-            <rect width="2" height="6" fill="#C8B79A" fillOpacity="0.7" />
+            <rect width="6" height="6" fill="#161c38" />
+            <rect width="2.4" height="6" fill="#f0c98a" fillOpacity="0.85" />
           </pattern>
 
-          {/* Crisp optical bloom for available space */}
-          <filter id={`halo${uid}`} filterUnits="userSpaceOnUse" x="-20" y="-20" width="440" height="440">
-            <feGaussianBlur stdDeviation="3.2" result="blur" />
+          <filter id={`halo${uid}`} filterUnits="userSpaceOnUse" x="-30" y="-30" width="460" height="460">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <filter id={`hand${uid}`} filterUnits="userSpaceOnUse" x="-30" y="-30" width="460" height="460">
+            <feGaussianBlur stdDeviation="3" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -95,19 +105,17 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
           </filter>
         </defs>
 
-        {/* Smoked glass recessed track */}
-        <circle cx={C} cy={C} r={R} fill="none" stroke="#0A1020" strokeOpacity="0.72" strokeWidth={W + 8} />
+        {/* Recessed track and inner lens, tinted by the colour of the sky right now */}
+        <circle cx={C} cy={C} r={R} fill="none" stroke="#050812" strokeOpacity="0.62" strokeWidth={W + 10} />
+        <circle cx={C} cy={C} r={inner - 5} fill={`url(#lens${uid})`} />
+        <circle cx={C} cy={C} r={inner - 5} fill="none" stroke="#dfe6f7" strokeOpacity="0.14" strokeWidth="1" />
+        <circle cx={C} cy={C} r={outer + 5} fill="none" stroke="#dfe6f7" strokeOpacity="0.18" strokeWidth="1" />
 
-        {/* Inner optical glass lens */}
-        <circle cx={C} cy={C} r={R - W / 2 - 5} fill={`url(#lens${uid})`} />
-        <circle cx={C} cy={C} r={R - W / 2 - 5} fill="none" stroke={`url(#innerRim${uid})`} strokeWidth="1" />
-        <circle cx={C} cy={C} r={R + W / 2 + 5} fill="none" stroke={`url(#outerRim${uid})`} strokeWidth="1.2" />
-
-        {/* Crisp hourly ticks & cardinal clock markings */}
+        {/* Hour ticks and labels sit inside the ring, leaving the outside for the prayers */}
         {Array.from({ length: 24 }, (_, h) => {
-          if (h % 6 === 0) return null;
-          const [ax, ay] = point(h * 60, R + W / 2 + 6);
-          const [bx, by] = point(h * 60, R + W / 2 + 9.5);
+          const major = h % 6 === 0;
+          const [ax, ay] = point(h * 60, inner - 8);
+          const [bx, by] = point(h * 60, inner - (major ? 15 : 11));
           return (
             <line
               key={h}
@@ -115,45 +123,62 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
               y1={ay}
               x2={bx}
               y2={by}
-              stroke="#B8C6E3"
-              strokeOpacity="0.2"
-              strokeWidth="0.9"
+              stroke="#dfe6f7"
+              strokeOpacity={major ? 0.6 : 0.26}
+              strokeWidth={major ? 1.2 : 0.9}
             />
           );
         })}
-        {labels.map(([m, text, anchor]) => {
-          const [lx, ly] = point(m, R + W / 2 + 27);
-          const [ax, ay] = point(m, R + W / 2 + 6);
-          const [bx, by] = point(m, R + W / 2 + 12);
+        {HOUR_LABELS.map(([m, text]) => {
+          const [lx, ly] = point(m, inner - 27);
           return (
-            <g key={m}>
-              <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#B8C6E3" strokeOpacity="0.45" strokeWidth="1.1" />
-              <text x={lx} y={ly + 4} textAnchor={anchor} fontSize="10.5" fill="#B8C6E3" fillOpacity="0.58" fontFamily="var(--sans)">
-                {text}
-              </text>
-            </g>
+            <text
+              key={m}
+              x={lx}
+              y={ly + 3.5}
+              textAnchor="middle"
+              fontSize="9.5"
+              fill="#cfd9f0"
+              fillOpacity="0.72"
+              fontFamily="var(--sans)"
+              letterSpacing="0.04em"
+            >
+              {text}
+            </text>
           );
         })}
 
-        {/* Schedule segments */}
+        {/* The day itself */}
         <g>
           {timeline.segments.map((s, i) => {
             const isFree = s.kind === "free";
+            const isConflict = s.kind === "conflict";
             const active = selected === i;
             const isHovered = hovered === i;
             const dim = selected !== null && !active && !isHovered;
-            const inset = Math.min(1.8, s.duration * 0.1);
+            const inset = Math.min(1.6, s.duration * 0.1);
             const full = s.duration >= 1438;
-            const d = full
-              ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}`
-              : arc(s.start + inset, s.end - inset, R);
+            const a = s.start + inset;
+            const b = s.end - inset;
+            const d = full ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}` : arc(a, b, R);
+            const width = active ? W + 7 : isHovered ? W + 4 : isFree ? W + 3 : W - 5;
+            const delay = `${Math.round((s.start / 1440) * DRAW_MS)}ms`;
 
-            const stroke =
-              s.kind === "conflict"
-                ? `url(#hatch${uid})`
-                : isFree
-                  ? `url(#moonlight${uid})`
-                  : KIND_COLOR[s.kind];
+            // Commitments are painted slice by slice in the colour of the sky at that minute.
+            const slices: { d: string; color: string; delay: string }[] = [];
+            if (!isFree && !isConflict) {
+              const n = Math.max(1, Math.ceil((b - a) / SLICE));
+              const step = (b - a) / n;
+              for (let k = 0; k < n; k++) {
+                const from = a + k * step;
+                const to = Math.min(b, from + step + (k < n - 1 ? 0.5 : 0));
+                slices.push({
+                  d: arc(from, to, R),
+                  color: skyColorAt(from + step / 2, anchors),
+                  delay: `${Math.round(((from % 1440) / 1440) * DRAW_MS)}ms`,
+                });
+              }
+            }
 
             return (
               <g
@@ -174,31 +199,80 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
                   if (e.key === "Escape") onSelect(null);
                 }}
               >
-                <path d={d} fill="none" stroke="transparent" strokeWidth={W + 24} />
-                <path
-                  className="seg"
-                  d={d}
-                  fill="none"
-                  stroke={stroke}
-                  strokeLinecap="butt"
-                  strokeWidth={active ? W + 6 : isHovered ? W + 3 : isFree ? W + 1 : W - 2}
-                  strokeOpacity={dim ? 0.24 : isFree ? 0.98 : active || isHovered ? 0.92 : 0.62}
-                  filter={isFree || active ? `url(#halo${uid})` : undefined}
-                />
-                <path className="seg-focus" d={d} strokeLinecap="butt" strokeWidth={W + 10} />
+                <path d={d} fill="none" stroke="transparent" strokeWidth={W + 26} />
+                <g className="seg" opacity={dim ? 0.3 : isFree ? 1 : active || isHovered ? 1 : 0.9}>
+                  {isFree || isConflict ? (
+                    <path
+                      className="seg-draw"
+                      style={{ animationDelay: delay }}
+                      d={d}
+                      fill="none"
+                      stroke={isConflict ? `url(#hatch${uid})` : `url(#light${uid})`}
+                      strokeLinecap="butt"
+                      strokeWidth={width}
+                      filter={isFree ? `url(#halo${uid})` : undefined}
+                    />
+                  ) : (
+                    slices.map((sl, k) => (
+                      <path
+                        key={k}
+                        className="seg-draw"
+                        style={{ animationDelay: sl.delay }}
+                        d={sl.d}
+                        fill="none"
+                        stroke={sl.color}
+                        strokeLinecap="butt"
+                        strokeWidth={width}
+                      />
+                    ))
+                  )}
+                </g>
+                <path className="seg-focus" d={d} strokeLinecap="butt" strokeWidth={W + 12} />
               </g>
             );
           })}
         </g>
 
-        {/* Subtle current-time needle */}
+        {/* The five prayers as fine labelled marks */}
+        <g className="prayer-marks" pointerEvents="none">
+          {prayerMarks.map((p) => {
+            const [ax, ay] = point(p.minute, inner - 3);
+            const [bx, by] = point(p.minute, outer + 9);
+            const [lx, ly] = point(p.minute, outer + 16);
+            const cos = Math.cos((p.minute / 1440) * Math.PI * 2 - Math.PI / 2);
+            const sin = Math.sin((p.minute / 1440) * Math.PI * 2 - Math.PI / 2);
+            const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
+            const dy = sin > 0.6 ? 10 : sin < -0.6 ? -2 : 4;
+            return (
+              <g key={p.name}>
+                <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#fff3d6" strokeOpacity="0.95" strokeWidth="1.3" />
+                <text
+                  x={lx}
+                  y={ly + dy}
+                  textAnchor={anchor}
+                  fontSize="11.5"
+                  fill="#f1dfb8"
+                  fontFamily="var(--sans)"
+                  letterSpacing="0.02em"
+                >
+                  {p.name}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+
+        {/* Current time: a clear hand with a soft glow */}
         {hasNow && (
-          <>
-            <line x1={tx1} y1={ty1} x2={nx} y2={ny} stroke="#E7EAF2" strokeOpacity="0.88" strokeWidth="1.5" strokeLinecap="round" />
-            <circle cx={nx} cy={ny} r="2.8" fill="#E7EAF2">
-              <title>Now</title>
-            </circle>
-          </>
+          <g className="now-hand" pointerEvents="none">
+            <circle className="now-pulse" cx={hx2} cy={hy2} r="9" fill="#ffffff" />
+            <g filter={`url(#hand${uid})`}>
+              <line x1={hx1} y1={hy1} x2={hx2} y2={hy2} stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx={hx2} cy={hy2} r="4" fill="#ffffff">
+                <title>Now</title>
+              </circle>
+            </g>
+          </g>
         )}
       </svg>
       <div className="timepiece-center">{children}</div>

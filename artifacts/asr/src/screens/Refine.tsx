@@ -4,15 +4,17 @@ import { buildTimeline } from "../engine/schedule";
 import { refineSchedule } from "../engine/optimizer";
 import { formatCompact, formatRange } from "../engine/time";
 import type { Commitment } from "../engine/types";
+import type { SkyAnchors } from "../sky";
 import type { AppState } from "../store";
 
 interface Props {
   state: AppState;
+  anchors: SkyAnchors;
   onAccept: (proposed: Commitment[]) => void;
   onClose: () => void;
 }
 
-export function Refine({ state, onAccept, onClose }: Props) {
+export function Refine({ state, anchors, onAccept, onClose }: Props) {
   const { commitments, settings } = state;
   const [highlightName, setHighlightName] = useState<string | null>(null);
 
@@ -79,6 +81,7 @@ export function Refine({ state, onAccept, onClose }: Props) {
           </div>
           <TimeBar
             timeline={before}
+            anchors={anchors}
             label={`Your original day. ${formatCompact(before.meaningfulMinutes)} available.`}
             highlightName={highlightName}
             onSelectSegment={(seg) => {
@@ -98,6 +101,8 @@ export function Refine({ state, onAccept, onClose }: Props) {
             </div>
             <TimeBar
               timeline={after}
+              anchors={anchors}
+              moves={result.changes}
               label={`Proposed rhythm. ${formatCompact(after.meaningfulMinutes)} available.`}
               highlightName={highlightName}
               onSelectSegment={(seg) => {

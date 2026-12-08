@@ -1,0 +1,1 @@
+- [Verifying Asr visuals](visual-verification.md) — screenshots land mid-animation and on UTC night; how to check final state, plus the design brief limits.

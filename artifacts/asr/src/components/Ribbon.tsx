@@ -1,11 +1,12 @@
 import { useMemo } from "react";
-import { KIND_SWATCH } from "../colors";
 import { formatDuration, formatRange } from "../engine/time";
 import type { Commitment, Segment, Timeline } from "../engine/types";
+import { PRAYER_NAMES, skyGradientCss, type SkyAnchors } from "../sky";
 
 interface Props {
   timeline: Timeline;
   commitments: Commitment[];
+  anchors: SkyAnchors;
   selectedGapStart: number | null;
   onEditCommitment: (c: Commitment) => void;
   onSelectGap: (seg: Segment | null) => void;
@@ -20,12 +21,14 @@ const MARKERS = [
 ];
 
 /**
- * The Ribbon of Time: a vertical strip of sculpted translucent glass representing
- * the user's 24-hour day. Proportional heights with accessible minimum tap targets.
+ * The Ribbon of Time: the day from midnight to midnight as one vertical strip of sky.
+ * Each commitment carries the colour of its hours, prayers are thin bright marks and
+ * open time is light. Proportional heights with accessible minimum tap targets.
  */
 export function Ribbon({
   timeline,
   commitments,
+  anchors,
   selectedGapStart,
   onEditCommitment,
   onSelectGap,
@@ -57,6 +60,8 @@ export function Ribbon({
         const isConflict = seg.kind === "conflict";
         const commitment = !isFree ? findCommitmentFor(seg) : undefined;
         const gapActive = isFree && selectedGapStart === seg.start;
+        const isPrayer =
+          !isFree && !isConflict && seg.names.length === 1 && (PRAYER_NAMES as readonly string[]).includes(seg.names[0]);
         const marker = MARKERS.find((m) => m.minute >= seg.start && m.minute < seg.end);
 
         // Proportional visual height with a comfortable accessible minimum (42px)
@@ -68,7 +73,7 @@ export function Ribbon({
             key={`${seg.kind}-${seg.start}-${idx}`}
             className="ribbon-row"
             role="listitem"
-            style={{ flexGrow: flexWeight, minHeight }}
+            style={{ flexGrow: flexWeight, minHeight, "--i": idx } as React.CSSProperties}
           >
             <div className="ribbon-axis" aria-hidden="true">
               {marker ? <span className="ribbon-mark">{marker.label}</span> : null}
@@ -76,7 +81,7 @@ export function Ribbon({
 
             <button
               type="button"
-              className={`ribbon-seg ${isFree ? "is-free" : "is-occupied"} ${isConflict ? "is-conflict" : ""} ${gapActive ? "is-selected" : ""}`}
+              className={`ribbon-seg ${isFree ? "is-free" : "is-occupied"} ${isConflict ? "is-conflict" : ""} ${isPrayer ? "is-prayer" : ""} ${gapActive ? "is-selected" : ""}`}
               onClick={() => {
                 if (isFree) {
                   onSelectGap(gapActive ? null : seg);
@@ -93,7 +98,11 @@ export function Ribbon({
             >
               <span
                 className="ribbon-strip"
-                style={!isFree && !isConflict ? { "--seg-tint": KIND_SWATCH[seg.kind] } as React.CSSProperties : undefined}
+                style={
+                  !isFree && !isConflict && !isPrayer
+                    ? { background: skyGradientCss(seg.start, seg.end, anchors) }
+                    : undefined
+                }
               />
 
               <span className="ribbon-info">

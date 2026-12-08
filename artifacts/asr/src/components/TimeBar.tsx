@@ -1,83 +1,155 @@
 import { useId } from "react";
-import { KIND_COLOR } from "../colors";
 import { KIND_LABEL } from "../engine/schedule";
 import { formatDuration, formatRange } from "../engine/time";
 import type { Segment, Timeline } from "../engine/types";
+import { DEFAULT_ANCHORS, skyGradientStops, type SkyAnchors } from "../sky";
 
 const W = 960;
-const H = 30;
+const H = 48;
+const TOP = 8;
+
+export interface BarMove {
+  name: string;
+  fromStart: number;
+  fromEnd: number;
+  toStart: number;
+  toEnd: number;
+}
 
 interface Props {
   timeline: Timeline;
   label: string;
+  anchors?: SkyAnchors;
   highlightName?: string | null;
+  /** Commitments that changed place. Each one slides from its old position to its new one. */
+  moves?: BarMove[];
   onSelectSegment?: (segment: Segment) => void;
 }
 
-export function TimeBar({ timeline, label, highlightName = null, onSelectSegment }: Props) {
+const x = (m: number) => (m / 1440) * W;
+
+/** Pieces of a start–end range on a midnight-to-midnight bar (ranges crossing midnight split in two). */
+function pieces(start: number, end: number): [number, number][] {
+  const s = ((start % 1440) + 1440) % 1440;
+  const span = end > start ? end - start : end + 1440 - start;
+  return s + span <= 1440
+    ? [[s, s + span]]
+    : [
+        [s, 1440],
+        [0, s + span - 1440],
+      ];
+}
+
+/** Shortest signed distance, in minutes, from the new start back to the old start. */
+function offsetMinutes(move: BarMove): number {
+  let d = move.fromStart - move.toStart;
+  if (d > 720) d -= 1440;
+  if (d < -720) d += 1440;
+  return d;
+}
+
+/** One day as a horizontal band of sky: commitments in the colour of their hours, open time as light. */
+export function TimeBar({
+  timeline,
+  label,
+  anchors = DEFAULT_ANCHORS,
+  highlightName = null,
+  moves = [],
+  onSelectSegment,
+}: Props) {
   const uid = useId().replace(/:/g, "");
-  const x = (m: number) => (m / 1440) * W;
   const rects: { key: string; x: number; w: number; seg: Segment }[] = [];
 
   for (const s of timeline.segments) {
-    if (s.end <= 1440) {
-      rects.push({ key: `${s.start}`, x: x(s.start), w: x(s.duration), seg: s });
-    } else {
-      rects.push({ key: `${s.start}a`, x: x(s.start), w: x(1440 - s.start), seg: s });
-      rects.push({ key: `${s.start}b`, x: 0, w: x(s.end - 1440), seg: s });
-    }
+    pieces(s.start, s.end).forEach(([a, b], i) => {
+      rects.push({ key: `${s.start}-${i}`, x: x(a), w: x(b - a), seg: s });
+    });
   }
 
   return (
-    <svg className="timebar" viewBox={`0 0 ${W} ${H + 26}`} role="group" aria-label={label}>
+    <svg className="timebar" viewBox={`0 0 ${W} ${H + 46}`} role="group" aria-label={label}>
       <defs>
-        <linearGradient id={`free-bar-${uid}`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#E7EAF2" />
-          <stop offset="1" stopColor="#C8B79A" />
+        <linearGradient id={`sky-bar-${uid}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
+          {skyGradientStops(anchors, 48).map((s) => (
+            <stop key={s.offset} offset={s.offset} stopColor={s.color} />
+          ))}
+        </linearGradient>
+        <linearGradient id={`free-bar-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor="#ecdcb8" />
         </linearGradient>
         <pattern id={`hatch-bar-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="6" height="6" fill="#11182B" />
-          <rect width="2" height="6" fill="#C8B79A" fillOpacity="0.7" />
+          <rect width="6" height="6" fill="#161c38" />
+          <rect width="2.4" height="6" fill="#f0c98a" fillOpacity="0.85" />
         </pattern>
-        <filter id={`glow-bar-${uid}`} filterUnits="userSpaceOnUse" x="-20" y="-20" width="1000" height="80">
-          <feGaussianBlur stdDeviation="4" result="b" />
+        <filter id={`glow-bar-${uid}`} filterUnits="userSpaceOnUse" x="-20" y="-20" width="1000" height="140">
+          <feGaussianBlur stdDeviation="6" result="b" />
           <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
         </filter>
       </defs>
-      {/* Smoked glass rail */}
-      <rect x={0} y={2} width={W} height={H - 4} rx={8} fill="#0A1020" fillOpacity="0.7" stroke="#B8C6E3" strokeOpacity="0.12" strokeWidth="1" />
+
+      {/* Recessed rail */}
+      <rect x={0} y={TOP} width={W} height={H} rx={12} fill="#050812" fillOpacity="0.6" stroke="#dfe6f7" strokeOpacity="0.14" strokeWidth="1" />
+
+      {/* Where each moved commitment used to sit */}
+      {moves.flatMap((m) =>
+        pieces(m.fromStart, m.fromEnd).map(([a, b], i) => (
+          <rect
+            key={`ghost-${m.name}-${i}`}
+            className="timebar-ghost"
+            x={x(a) + 2}
+            y={TOP + 5}
+            width={Math.max(0, x(b - a) - 4)}
+            height={H - 10}
+            rx={7}
+            fill="none"
+            stroke="#f1dfb8"
+            strokeOpacity="0.7"
+            strokeWidth="1.4"
+            strokeDasharray="5 5"
+          />
+        )),
+      )}
+
       {rects.map((r) => {
         const isFree = r.seg.kind === "free";
         const isHighlighted = highlightName !== null && r.seg.names.includes(highlightName);
         const dim = highlightName !== null && !isHighlighted;
         const interactive = Boolean(onSelectSegment);
+        const move = moves.find((m) => r.seg.names.includes(m.name));
         const title = `${isFree ? KIND_LABEL.free : r.seg.names.join(" · ")} (${formatRange(r.seg.start, r.seg.end)}, ${formatDuration(r.seg.duration)})`;
+        const lift = isFree || isHighlighted;
         return (
           <rect
             key={r.key}
-            x={r.x + 1.5}
-            y={isHighlighted ? 0 : 4}
-            width={Math.max(0, r.w - 3)}
-            height={isHighlighted ? H : H - 8}
-            rx={5}
+            className={move ? "timebar-seg is-moving" : "timebar-seg"}
+            x={r.x + 2}
+            y={lift ? TOP + 1 : TOP + 5}
+            width={Math.max(0, r.w - 4)}
+            height={lift ? H - 2 : H - 10}
+            rx={7}
             fill={
               r.seg.kind === "conflict"
                 ? `url(#hatch-bar-${uid})`
                 : isFree
                   ? `url(#free-bar-${uid})`
-                  : KIND_COLOR[r.seg.kind]
+                  : `url(#sky-bar-${uid})`
             }
-            opacity={dim ? 0.25 : isFree || isHighlighted ? 0.96 : 0.68}
-            stroke={isHighlighted ? "#E7EAF2" : "none"}
-            strokeWidth={isHighlighted ? 1.6 : 0}
-            filter={isFree || isHighlighted ? `url(#glow-bar-${uid})` : undefined}
-            style={{ cursor: interactive ? "pointer" : "default", transition: "opacity 180ms ease, height 180ms ease, y 180ms ease" }}
+            opacity={dim ? 0.28 : 1}
+            stroke={isHighlighted ? "#ffffff" : "none"}
+            strokeWidth={isHighlighted ? 2 : 0}
+            filter={isFree ? `url(#glow-bar-${uid})` : undefined}
+            style={{
+              cursor: interactive ? "pointer" : "default",
+              ...(move ? ({ "--slide-from": `${x(offsetMinutes(move)).toFixed(1)}px` } as React.CSSProperties) : null),
+            }}
             onClick={() => onSelectSegment?.(r.seg)}
           >
             <title>{title}</title>
           </rect>
         );
       })}
+
       {[
         [0, "12 AM", "start"],
         [360, "6 AM", "middle"],
@@ -85,7 +157,7 @@ export function TimeBar({ timeline, label, highlightName = null, onSelectSegment
         [1080, "6 PM", "middle"],
         [1440, "12 AM", "end"],
       ].map(([m, t, a]) => (
-        <text key={String(m)} x={x(m as number)} y={H + 20} fontSize="16" fill="#B8C6E3" fillOpacity="0.55" textAnchor={a as "start" | "middle" | "end"} fontFamily="var(--sans)">
+        <text key={String(m)} x={x(m as number)} y={H + TOP + 32} fontSize="16" fill="#c3cee6" textAnchor={a as "start" | "middle" | "end"} fontFamily="var(--sans)">
           {t}
         </text>
       ))}

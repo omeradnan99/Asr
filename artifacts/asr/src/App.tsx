@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
 import { Perspective } from "./screens/Perspective";
 import { Refine } from "./screens/Refine";
+import { Atmosphere } from "./components/Atmosphere";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
 import type { QuizAnswers } from "./engine/quiz";
 import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
+import { useNowMinutes } from "./hooks";
+import { anchorsFor, skyBackgroundVars, skyPhase } from "./sky";
 
 type View = "today" | "plan" | "perspective" | "refine";
 const TABS: { id: "today" | "plan" | "perspective"; label: string }[] = [
@@ -22,20 +25,20 @@ function viewFromHash(): View {
   return (["today", "plan", "perspective", "refine"] as View[]).includes(h as View) ? (h as View) : "today";
 }
 
-function getAtmosphericPhase(): "night" | "dawn" | "day" | "dusk" {
-  const h = new Date().getHours();
-  if (h >= 5 && h < 9) return "dawn";
-  if (h >= 9 && h < 17) return "day";
-  if (h >= 17 && h < 21) return "dusk";
-  return "night";
-}
-
 export default function App() {
   const storage = getBrowserStorage();
   const [state, setState] = useState<AppState>(() => loadState(storage));
   const [storageOk, setStorageOk] = useState(true);
   const [view, setViewState] = useState<View>(viewFromHash);
-  const [phase] = useState(getAtmosphericPhase);
+  const now = useNowMinutes();
+  const anchors = useMemo(
+    () => anchorsFor(state.settings, state.commitments),
+    [state.settings, state.commitments],
+  );
+  // The background follows the real sky: re-tinted every five minutes, always dark.
+  const skyMinute = Math.floor(now / 5) * 5;
+  const skyStyle = useMemo(() => skyBackgroundVars(skyMinute, anchors) as CSSProperties, [skyMinute, anchors]);
+  const phase = skyPhase(skyMinute, anchors);
 
   const [sheet, setSheet] = useState<{
     initial: Commitment | null;
@@ -114,10 +117,8 @@ export default function App() {
   const activeTab = view === "refine" ? "today" : view;
 
   return (
-    <div className="shell" data-phase={phase}>
-      <div className="atmosphere" aria-hidden="true">
-        <div className="horizon-warmth" />
-      </div>
+    <div className="shell" data-phase={phase} style={skyStyle}>
+      <Atmosphere />
 
       <header className="topbar">
         <div className="topbar-inner">
@@ -140,6 +141,7 @@ export default function App() {
         {view === "today" && (
           <Today
             state={state}
+            anchors={anchors}
             onMakeMoreRoom={() => setView("refine")}
             onEditCommitment={(c) => setSheet({ initial: c })}
             onAddInWindow={(start, end) => setSheet({ initial: null, defaultStart: start, defaultEnd: end % 1440 })}
@@ -150,6 +152,7 @@ export default function App() {
         {view === "plan" && (
           <Plan
             state={state}
+            anchors={anchors}
             storageOk={storageOk}
             onAddNew={(defaultStart, defaultEnd) => setSheet({ initial: null, defaultStart, defaultEnd })}
             onEditCommitment={(c) => setSheet({ initial: c })}
@@ -160,6 +163,7 @@ export default function App() {
         {view === "refine" && (
           <Refine
             state={state}
+            anchors={anchors}
             onClose={() => setView("today")}
             onAccept={(proposed: Commitment[]) => {
               update({ commitments: proposed });
@@ -168,7 +172,7 @@ export default function App() {
           />
         )}
 
-        {view === "perspective" && <Perspective state={state} />}
+        {view === "perspective" && <Perspective state={state} anchors={anchors} />}
       </main>
 
       {/* Floating optical-glass navigation capsule */}

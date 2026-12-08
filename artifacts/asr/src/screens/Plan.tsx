@@ -4,10 +4,12 @@ import { ScheduleQuiz } from "../components/ScheduleQuiz";
 import type { QuizAnswers } from "../engine/quiz";
 import { buildTimeline } from "../engine/schedule";
 import type { Commitment, Segment, Settings } from "../engine/types";
+import type { SkyAnchors } from "../sky";
 import type { AppState } from "../store";
 
 interface Props {
   state: AppState;
+  anchors: SkyAnchors;
   storageOk: boolean;
   onAddNew: (defaultStart?: number, defaultEnd?: number) => void;
   onEditCommitment: (c: Commitment) => void;
@@ -18,7 +20,7 @@ interface Props {
   ) => void;
 }
 
-export function Plan({ state, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
+export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
   const { commitments, settings, isExample } = state;
   const [selectedGapStart, setSelectedGapStart] = useState<number | null>(null);
   const [showQuiz, setShowQuiz] = useState<boolean>(isExample);
@@ -83,6 +85,7 @@ export function Plan({ state, storageOk, onAddNew, onEditCommitment, onCompleteQ
         <Ribbon
           timeline={timeline}
           commitments={commitments}
+          anchors={anchors}
           selectedGapStart={selectedGapStart}
           onEditCommitment={onEditCommitment}
           onSelectGap={(seg) => setSelectedGapStart(seg ? seg.start : null)}
