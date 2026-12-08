@@ -87,9 +87,9 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
             <rect width="2" height="6" fill="#C8B79A" fillOpacity="0.7" />
           </pattern>
 
-          {/* Soft optical bloom for available space */}
+          {/* Crisp optical bloom for available space */}
           <filter id={`halo${uid}`} filterUnits="userSpaceOnUse" x="-20" y="-20" width="440" height="440">
-            <feGaussianBlur stdDeviation="7" result="blur" />
+            <feGaussianBlur stdDeviation="3.2" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -98,7 +98,7 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
         </defs>
 
         {/* Subtle ambient moonlit halo behind the smoked glass ring */}
-        <circle cx={C} cy={C} r={R + 18} fill="none" stroke="#6C86B7" strokeOpacity="0.10" strokeWidth="28" filter={`url(#halo${uid})`} />
+        <circle cx={C} cy={C} r={R + 18} fill="none" stroke="#6C86B7" strokeOpacity="0.08" strokeWidth="26" filter={`url(#halo${uid})`} />
 
         {/* Smoked glass recessed track */}
         <circle cx={C} cy={C} r={R} fill="none" stroke="#0A1020" strokeOpacity="0.72" strokeWidth={W + 8} />
@@ -108,15 +108,32 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
         <circle cx={C} cy={C} r={R - W / 2 - 5} fill="none" stroke={`url(#innerRim${uid})`} strokeWidth="1" />
         <circle cx={C} cy={C} r={R + W / 2 + 5} fill="none" stroke={`url(#outerRim${uid})`} strokeWidth="1.2" />
 
-        {/* Minimal cardinal clock markings */}
+        {/* Crisp hourly ticks & cardinal clock markings */}
+        {Array.from({ length: 24 }, (_, h) => {
+          if (h % 6 === 0) return null;
+          const [ax, ay] = point(h * 60, R + W / 2 + 6);
+          const [bx, by] = point(h * 60, R + W / 2 + 9.5);
+          return (
+            <line
+              key={h}
+              x1={ax}
+              y1={ay}
+              x2={bx}
+              y2={by}
+              stroke="#B8C6E3"
+              strokeOpacity="0.2"
+              strokeWidth="0.9"
+            />
+          );
+        })}
         {labels.map(([m, text, anchor]) => {
           const [lx, ly] = point(m, R + W / 2 + 27);
           const [ax, ay] = point(m, R + W / 2 + 6);
-          const [bx, by] = point(m, R + W / 2 + 11);
+          const [bx, by] = point(m, R + W / 2 + 12);
           return (
             <g key={m}>
-              <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#B8C6E3" strokeOpacity="0.32" strokeWidth="1" />
-              <text x={lx} y={ly + 4} textAnchor={anchor} fontSize="10.5" fill="#B8C6E3" fillOpacity="0.52" fontFamily="var(--sans)">
+              <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#B8C6E3" strokeOpacity="0.45" strokeWidth="1.1" />
+              <text x={lx} y={ly + 4} textAnchor={anchor} fontSize="10.5" fill="#B8C6E3" fillOpacity="0.58" fontFamily="var(--sans)">
                 {text}
               </text>
             </g>
@@ -130,7 +147,7 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
             const active = selected === i;
             const isHovered = hovered === i;
             const dim = selected !== null && !active && !isHovered;
-            const inset = Math.min(2.2, s.duration * 0.14);
+            const inset = Math.min(1.8, s.duration * 0.1);
             const full = s.duration >= 1438;
             const d = full
               ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}`
@@ -168,12 +185,12 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
                   d={d}
                   fill="none"
                   stroke={stroke}
-                  strokeLinecap={isFree ? "round" : "butt"}
-                  strokeWidth={active ? W + 7 : isHovered ? W + 3 : isFree ? W + 1 : W - 2}
-                  strokeOpacity={dim ? 0.24 : isFree ? 0.96 : active || isHovered ? 0.92 : 0.62}
+                  strokeLinecap="butt"
+                  strokeWidth={active ? W + 6 : isHovered ? W + 3 : isFree ? W + 1 : W - 2}
+                  strokeOpacity={dim ? 0.24 : isFree ? 0.98 : active || isHovered ? 0.92 : 0.62}
                   filter={isFree || active ? `url(#halo${uid})` : undefined}
                 />
-                <path className="seg-focus" d={d} strokeWidth={W + 10} />
+                <path className="seg-focus" d={d} strokeLinecap="butt" strokeWidth={W + 10} />
               </g>
             );
           })}
