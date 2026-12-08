@@ -53,12 +53,10 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
     <div className="timepiece">
       <svg viewBox="0 0 400 400" role="group" aria-label="24-hour celestial timepiece. Select a segment for details.">
         <defs>
-          {/* Smoked optical glass inner lens */}
-          <radialGradient id={`lens${uid}`} cx="68%" cy="20%" r="88%">
-            <stop offset="0" stopColor="#6C86B7" stopOpacity="0.18" />
-            <stop offset="0.38" stopColor="#11182B" stopOpacity="0.62" />
-            <stop offset="0.82" stopColor="#0A1020" stopOpacity="0.86" />
-            <stop offset="1" stopColor="#060912" stopOpacity="0.95" />
+          {/* Clean dark inner dial */}
+          <radialGradient id={`lens${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0" stopColor="#090F1E" stopOpacity="0.88" />
+            <stop offset="1" stopColor="#060912" stopOpacity="0.94" />
           </radialGradient>
 
           {/* Sculptural moonlit specular rim */}
