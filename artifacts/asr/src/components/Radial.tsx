@@ -1,8 +1,8 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { KIND_COLOR } from "../colors";
 import { KIND_LABEL } from "../engine/schedule";
 import { formatDuration, formatRange } from "../engine/time";
-import type { Segment, Timeline } from "../engine/types";
+import type { Segment, SegmentKind, Timeline } from "../engine/types";
 
 const C = 200;
 const R = 138;
@@ -31,37 +31,52 @@ interface Props {
   timeline: Timeline;
   selected: number | null;
   onSelect: (index: number | null) => void;
-  now: number;
+  now?: number;
+  highlightKind?: SegmentKind | null;
+  highlightName?: string | null;
+  size?: "default" | "compact";
   children: React.ReactNode;
 }
 
-export function Radial({ timeline, selected, onSelect, now, children }: Props) {
+export function Radial({
+  timeline,
+  selected,
+  onSelect,
+  now,
+  highlightKind = null,
+  highlightName = null,
+  size = "default",
+  children,
+}: Props) {
   const uid = useId().replace(/:/g, "");
-  const signature = timeline.segments.map((s) => `${s.kind}${s.start}${s.end}`).join("");
-  const [nx, ny] = point(now, R + W / 2 + 14);
-  const [tx1, ty1] = point(now, R + W / 2 + 4);
-  const labels: [number, string, "start" | "middle" | "end"][] = [
+  const [hovered, setHovered] = useState<number | null>(null);
+  const hasNow = typeof now === "number";
+  const [nx, ny] = hasNow ? point(now, R + W / 2 + 14) : [0, 0];
+  const [tx1, ty1] = hasNow ? point(now, R + W / 2 + 4) : [0, 0];
+
+  const majorLabels: [number, string, "start" | "middle" | "end"][] = [
     [0, "12 AM", "middle"],
     [360, "6 AM", "start"],
     [720, "12 PM", "middle"],
     [1080, "6 PM", "end"],
   ];
+  const minorTicks = [180, 540, 900, 1260];
 
   return (
-    <div className="diagram">
-      <svg viewBox="0 0 400 400" role="group" aria-label="24-hour day diagram. Select a segment for details.">
+    <div className={`diagram ${size === "compact" ? "diagram-compact" : ""}`}>
+      <svg viewBox="0 0 400 400" role="group" aria-label="24-hour day diagram. Click any segment to inspect or edit.">
         <defs>
           <radialGradient id={`glass${uid}`} cx="72%" cy="22%" r="85%">
-            <stop offset="0" stopColor="#E8D2A5" stopOpacity="0.16" />
-            <stop offset="0.45" stopColor="#302A21" stopOpacity="0.30" />
+            <stop offset="0" stopColor="#E8D2A5" stopOpacity="0.18" />
+            <stop offset="0.48" stopColor="#302A21" stopOpacity="0.34" />
             <stop offset="1" stopColor="#111210" stopOpacity="0.0" />
           </radialGradient>
           <linearGradient id={`rim${uid}`} x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#F4EFE5" stopOpacity="0.7" />
-            <stop offset="0.35" stopColor="#E8D2A5" stopOpacity="0.12" />
-            <stop offset="1" stopColor="#F4EFE5" stopOpacity="0.02" />
+            <stop offset="0" stopColor="#F4EFE5" stopOpacity="0.65" />
+            <stop offset="0.35" stopColor="#E8D2A5" stopOpacity="0.14" />
+            <stop offset="1" stopColor="#F4EFE5" stopOpacity="0.03" />
           </linearGradient>
-          <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern id={`hatch${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="#302A21" />
             <rect width="2.4" height="6" fill="#F4EFE5" />
           </pattern>
@@ -77,10 +92,16 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
         {/* suspended glass disc */}
         <circle cx={C} cy={C} r={R - W / 2 - 6} fill={`url(#glass${uid})`} />
         <circle cx={C} cy={C} r={R - W / 2 - 6} fill="none" stroke={`url(#rim${uid})`} strokeWidth="1" />
-        <circle cx={C} cy={C} r={R + W / 2 + 6} fill="none" stroke={`url(#rim${uid})`} strokeWidth="0.8" opacity="0.6" />
+        <circle cx={C} cy={C} r={R + W / 2 + 6} fill="none" stroke={`url(#rim${uid})`} strokeWidth="0.8" opacity="0.55" />
 
-        {labels.map(([m, text, anchor]) => {
-          const [lx, ly] = point(m, R + W / 2 + 34);
+        {minorTicks.map((m) => {
+          const [ax, ay] = point(m, R + W / 2 + 6);
+          const [bx, by] = point(m, R + W / 2 + 10);
+          return <line key={m} x1={ax} y1={ay} x2={bx} y2={by} stroke="#A49D90" strokeOpacity="0.3" strokeWidth="1" />;
+        })}
+
+        {majorLabels.map(([m, text, anchor]) => {
+          const [lx, ly] = point(m, R + W / 2 + 32);
           const [ax, ay] = point(m, R + W / 2 + 6);
           const [bx, by] = point(m, R + W / 2 + 13);
           return (
@@ -93,40 +114,47 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
           );
         })}
 
-        <g key={signature}>
+        <g>
           {timeline.segments.map((s, i) => {
             const isFree = s.kind === "free";
-            const active = selected === i;
-            const dim = selected !== null && !active;
+            const matchesName = highlightName !== null && s.names.includes(highlightName);
+            const active = selected === i || matchesName;
+            const isHovered = hovered === i;
+            const kindMatch = highlightKind === null || s.kind === highlightKind;
+            const hasSelection = selected !== null || highlightName !== null;
+            const dim = (!kindMatch) || (hasSelection && !active && !isHovered);
             const inset = Math.min(2, s.duration * 0.12);
             const full = s.duration >= 1438;
             const d = full ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}` : arc(s.start + inset, s.end - inset, R);
+            const strokeColor = s.kind === "conflict" ? `url(#hatch${uid})` : KIND_COLOR[s.kind];
             return (
               <g
-                key={`${s.kind}-${s.start}-${s.end}`}
-                className="seg-group seg-enter"
+                key={`${s.kind}-${s.start}-${s.end}-${i}`}
+                className="seg-group"
                 tabIndex={0}
                 role="button"
                 aria-pressed={active}
                 aria-label={segmentLabel(s)}
-                onClick={() => onSelect(active ? null : i)}
+                onClick={() => onSelect(selected === i ? null : i)}
+                onMouseEnter={() => setHovered(i)}
+                onMouseLeave={() => setHovered((cur) => (cur === i ? null : cur))}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onSelect(active ? null : i);
+                    onSelect(selected === i ? null : i);
                   }
                   if (e.key === "Escape") onSelect(null);
                 }}
               >
-                <path d={d} fill="none" stroke="transparent" strokeWidth={W + 20} />
+                <path d={d} fill="none" stroke="transparent" strokeWidth={W + 24} />
                 <path
                   className="seg"
                   d={d}
                   fill="none"
-                  stroke={KIND_COLOR[s.kind]}
-                  strokeWidth={active ? W + 8 : W}
-                  strokeOpacity={dim ? 0.4 : isFree ? 0.96 : 0.82}
-                  filter={isFree ? `url(#glow${uid})` : undefined}
+                  stroke={strokeColor}
+                  strokeWidth={active ? W + 9 : isHovered ? W + 4 : W}
+                  strokeOpacity={dim ? 0.28 : isFree ? 0.98 : active || isHovered ? 0.98 : 0.84}
+                  filter={isFree || active ? `url(#glow${uid})` : undefined}
                 />
                 <path className="seg-focus" d={d} strokeWidth={W + 12} />
               </g>
@@ -134,11 +162,14 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
           })}
         </g>
 
-        {/* current time */}
-        <line x1={tx1} y1={ty1} x2={nx} y2={ny} stroke="#F4EFE5" strokeWidth="1.5" strokeLinecap="round" />
-        <circle cx={nx} cy={ny} r="3" fill="#F4EFE5">
-          <title>Now</title>
-        </circle>
+        {hasNow && (
+          <>
+            <line x1={tx1} y1={ty1} x2={nx} y2={ny} stroke="#F4EFE5" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx={nx} cy={ny} r="3" fill="#F4EFE5">
+              <title>Now</title>
+            </circle>
+          </>
+        )}
       </svg>
       <div className="center">{children}</div>
     </div>
