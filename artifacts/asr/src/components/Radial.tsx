@@ -97,9 +97,6 @@ export function Radial({ timeline, selected, onSelect, now, children }: Props) {
           </filter>
         </defs>
 
-        {/* Subtle ambient moonlit halo behind the smoked glass ring */}
-        <circle cx={C} cy={C} r={R + 18} fill="none" stroke="#6C86B7" strokeOpacity="0.08" strokeWidth="26" filter={`url(#halo${uid})`} />
-
         {/* Smoked glass recessed track */}
         <circle cx={C} cy={C} r={R} fill="none" stroke="#0A1020" strokeOpacity="0.72" strokeWidth={W + 8} />
 
