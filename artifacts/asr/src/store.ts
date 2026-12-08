@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, EXAMPLE_COMMITMENTS } from "./engine/defaults";
 import { isValidMinute } from "./engine/time";
 import type { Category, Commitment, Settings } from "./engine/types";
 
-export const STORAGE_KEY = "asr.v1";
+export const STORAGE_KEY = "asr.v2";
 
 export interface AppState {
   commitments: Commitment[];
@@ -62,9 +62,10 @@ export function parseState(text: string | null): AppState {
     const s = (data.settings ?? {}) as Record<string, unknown>;
     const sleep = Number(s.sleepTargetMinutes);
     const minWin = Number(s.minWindowMinutes);
+    const isExample = data.isExample === true;
     return {
-      commitments,
-      isExample: data.isExample === true,
+      commitments: isExample ? EXAMPLE_COMMITMENTS.map((c) => ({ ...c })) : commitments,
+      isExample,
       settings: {
         sleepTargetMinutes:
           Number.isFinite(sleep) && sleep >= 120 && sleep <= 840

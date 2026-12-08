@@ -21,6 +21,7 @@ function poeticWindowTitle(startMinute: number): string {
   if (h < 11) return "Morning space";
   if (h < 13) return "A midday pause";
   if (h < 16) return "Room to breathe";
+  if (h < 17) return "Afternoon pause";
   if (h < 18) return "Late afternoon calm";
   if (h < 20) return "Before nightfall";
   if (h < 22) return "A moment of stillness";
