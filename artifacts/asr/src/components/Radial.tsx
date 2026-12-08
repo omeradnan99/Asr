@@ -2,11 +2,11 @@ import { useId, useState } from "react";
 import { KIND_COLOR } from "../colors";
 import { KIND_LABEL } from "../engine/schedule";
 import { formatDuration, formatRange } from "../engine/time";
-import type { Segment, SegmentKind, Timeline } from "../engine/types";
+import type { Segment, Timeline } from "../engine/types";
 
 const C = 200;
-const R = 138;
-const W = 24;
+const R = 140;
+const W = 22;
 
 function point(minute: number, r: number): [number, number] {
   const t = (minute / 1440) * Math.PI * 2 - Math.PI / 2;
@@ -32,101 +32,117 @@ interface Props {
   selected: number | null;
   onSelect: (index: number | null) => void;
   now?: number;
-  highlightKind?: SegmentKind | null;
-  highlightName?: string | null;
-  size?: "default" | "compact";
   children: React.ReactNode;
 }
 
-export function Radial({
-  timeline,
-  selected,
-  onSelect,
-  now,
-  highlightKind = null,
-  highlightName = null,
-  size = "default",
-  children,
-}: Props) {
+export function Radial({ timeline, selected, onSelect, now, children }: Props) {
   const uid = useId().replace(/:/g, "");
   const [hovered, setHovered] = useState<number | null>(null);
   const hasNow = typeof now === "number";
-  const [nx, ny] = hasNow ? point(now, R + W / 2 + 14) : [0, 0];
-  const [tx1, ty1] = hasNow ? point(now, R + W / 2 + 4) : [0, 0];
+  const [nx, ny] = hasNow ? point(now, R + W / 2 + 11) : [0, 0];
+  const [tx1, ty1] = hasNow ? point(now, R + W / 2 + 3) : [0, 0];
 
-  const majorLabels: [number, string, "start" | "middle" | "end"][] = [
+  const labels: [number, string, "start" | "middle" | "end"][] = [
     [0, "12 AM", "middle"],
     [360, "6 AM", "start"],
     [720, "12 PM", "middle"],
     [1080, "6 PM", "end"],
   ];
-  const minorTicks = [180, 540, 900, 1260];
 
   return (
-    <div className={`diagram ${size === "compact" ? "diagram-compact" : ""}`}>
-      <svg viewBox="0 0 400 400" role="group" aria-label="24-hour day diagram. Click any segment to inspect or edit.">
+    <div className="timepiece">
+      <svg viewBox="0 0 400 400" role="group" aria-label="24-hour celestial timepiece. Select a segment for details.">
         <defs>
-          <radialGradient id={`glass${uid}`} cx="72%" cy="22%" r="85%">
-            <stop offset="0" stopColor="#E8D2A5" stopOpacity="0.18" />
-            <stop offset="0.48" stopColor="#302A21" stopOpacity="0.34" />
-            <stop offset="1" stopColor="#111210" stopOpacity="0.0" />
+          {/* Smoked optical glass inner lens */}
+          <radialGradient id={`lens${uid}`} cx="68%" cy="20%" r="88%">
+            <stop offset="0" stopColor="#6C86B7" stopOpacity="0.18" />
+            <stop offset="0.38" stopColor="#11182B" stopOpacity="0.62" />
+            <stop offset="0.82" stopColor="#0A1020" stopOpacity="0.86" />
+            <stop offset="1" stopColor="#060912" stopOpacity="0.95" />
           </radialGradient>
-          <linearGradient id={`rim${uid}`} x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#F4EFE5" stopOpacity="0.65" />
-            <stop offset="0.35" stopColor="#E8D2A5" stopOpacity="0.14" />
-            <stop offset="1" stopColor="#F4EFE5" stopOpacity="0.03" />
+
+          {/* Sculptural moonlit specular rim */}
+          <linearGradient id={`outerRim${uid}`} x1="0.85" y1="0" x2="0.15" y2="1">
+            <stop offset="0" stopColor="#B8C6E3" stopOpacity="0.58" />
+            <stop offset="0.35" stopColor="#6C86B7" stopOpacity="0.28" />
+            <stop offset="0.7" stopColor="#355B67" stopOpacity="0.12" />
+            <stop offset="1" stopColor="#C8B79A" stopOpacity="0.22" />
           </linearGradient>
+
+          <linearGradient id={`innerRim${uid}`} x1="0.2" y1="0" x2="0.8" y2="1">
+            <stop offset="0" stopColor="#E7EAF2" stopOpacity="0.32" />
+            <stop offset="0.5" stopColor="#6C86B7" stopOpacity="0.10" />
+            <stop offset="1" stopColor="#C8B79A" stopOpacity="0.18" />
+          </linearGradient>
+
+          {/* Champagne-silver luminous gradient for personal time */}
+          <linearGradient id={`moonlight${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#F2F4F8" />
+            <stop offset="0.55" stopColor="#E7DFD1" />
+            <stop offset="1" stopColor="#C8B79A" />
+          </linearGradient>
+
           <pattern id={`hatch${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="#302A21" />
-            <rect width="2.4" height="6" fill="#F4EFE5" />
+            <rect width="6" height="6" fill="#11182B" />
+            <rect width="2" height="6" fill="#C8B79A" fillOpacity="0.7" />
           </pattern>
-          <filter id={`glow${uid}`} filterUnits="userSpaceOnUse" x="0" y="0" width="400" height="400">
-            <feGaussianBlur stdDeviation="5" result="b" />
+
+          {/* Soft optical bloom for available space */}
+          <filter id={`halo${uid}`} filterUnits="userSpaceOnUse" x="-20" y="-20" width="440" height="440">
+            <feGaussianBlur stdDeviation="7" result="blur" />
             <feMerge>
-              <feMergeNode in="b" />
+              <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
         </defs>
 
-        {/* suspended glass disc */}
-        <circle cx={C} cy={C} r={R - W / 2 - 6} fill={`url(#glass${uid})`} />
-        <circle cx={C} cy={C} r={R - W / 2 - 6} fill="none" stroke={`url(#rim${uid})`} strokeWidth="1" />
-        <circle cx={C} cy={C} r={R + W / 2 + 6} fill="none" stroke={`url(#rim${uid})`} strokeWidth="0.8" opacity="0.55" />
+        {/* Subtle ambient moonlit halo behind the smoked glass ring */}
+        <circle cx={C} cy={C} r={R + 18} fill="none" stroke="#6C86B7" strokeOpacity="0.10" strokeWidth="28" filter={`url(#halo${uid})`} />
 
-        {minorTicks.map((m) => {
-          const [ax, ay] = point(m, R + W / 2 + 6);
-          const [bx, by] = point(m, R + W / 2 + 10);
-          return <line key={m} x1={ax} y1={ay} x2={bx} y2={by} stroke="#A49D90" strokeOpacity="0.3" strokeWidth="1" />;
-        })}
+        {/* Smoked glass recessed track */}
+        <circle cx={C} cy={C} r={R} fill="none" stroke="#0A1020" strokeOpacity="0.72" strokeWidth={W + 8} />
 
-        {majorLabels.map(([m, text, anchor]) => {
-          const [lx, ly] = point(m, R + W / 2 + 32);
+        {/* Inner optical glass lens */}
+        <circle cx={C} cy={C} r={R - W / 2 - 5} fill={`url(#lens${uid})`} />
+        <circle cx={C} cy={C} r={R - W / 2 - 5} fill="none" stroke={`url(#innerRim${uid})`} strokeWidth="1" />
+        <circle cx={C} cy={C} r={R + W / 2 + 5} fill="none" stroke={`url(#outerRim${uid})`} strokeWidth="1.2" />
+
+        {/* Minimal cardinal clock markings */}
+        {labels.map(([m, text, anchor]) => {
+          const [lx, ly] = point(m, R + W / 2 + 27);
           const [ax, ay] = point(m, R + W / 2 + 6);
-          const [bx, by] = point(m, R + W / 2 + 13);
+          const [bx, by] = point(m, R + W / 2 + 11);
           return (
             <g key={m}>
-              <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#A49D90" strokeOpacity="0.55" strokeWidth="1" />
-              <text x={lx} y={ly + 4} textAnchor={anchor} fontSize="11" fill="#A49D90" fontFamily="var(--sans)">
+              <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#B8C6E3" strokeOpacity="0.32" strokeWidth="1" />
+              <text x={lx} y={ly + 4} textAnchor={anchor} fontSize="10.5" fill="#B8C6E3" fillOpacity="0.52" fontFamily="var(--sans)">
                 {text}
               </text>
             </g>
           );
         })}
 
+        {/* Schedule segments */}
         <g>
           {timeline.segments.map((s, i) => {
             const isFree = s.kind === "free";
-            const matchesName = highlightName !== null && s.names.includes(highlightName);
-            const active = selected === i || matchesName;
+            const active = selected === i;
             const isHovered = hovered === i;
-            const kindMatch = highlightKind === null || s.kind === highlightKind;
-            const hasSelection = selected !== null || highlightName !== null;
-            const dim = (!kindMatch) || (hasSelection && !active && !isHovered);
-            const inset = Math.min(2, s.duration * 0.12);
+            const dim = selected !== null && !active && !isHovered;
+            const inset = Math.min(2.2, s.duration * 0.14);
             const full = s.duration >= 1438;
-            const d = full ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}` : arc(s.start + inset, s.end - inset, R);
-            const strokeColor = s.kind === "conflict" ? `url(#hatch${uid})` : KIND_COLOR[s.kind];
+            const d = full
+              ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}`
+              : arc(s.start + inset, s.end - inset, R);
+
+            const stroke =
+              s.kind === "conflict"
+                ? `url(#hatch${uid})`
+                : isFree
+                  ? `url(#moonlight${uid})`
+                  : KIND_COLOR[s.kind];
+
             return (
               <g
                 key={`${s.kind}-${s.start}-${s.end}-${i}`}
@@ -135,13 +151,13 @@ export function Radial({
                 role="button"
                 aria-pressed={active}
                 aria-label={segmentLabel(s)}
-                onClick={() => onSelect(selected === i ? null : i)}
+                onClick={() => onSelect(active ? null : i)}
                 onMouseEnter={() => setHovered(i)}
                 onMouseLeave={() => setHovered((cur) => (cur === i ? null : cur))}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onSelect(selected === i ? null : i);
+                    onSelect(active ? null : i);
                   }
                   if (e.key === "Escape") onSelect(null);
                 }}
@@ -151,27 +167,29 @@ export function Radial({
                   className="seg"
                   d={d}
                   fill="none"
-                  stroke={strokeColor}
-                  strokeWidth={active ? W + 9 : isHovered ? W + 4 : W}
-                  strokeOpacity={dim ? 0.28 : isFree ? 0.98 : active || isHovered ? 0.98 : 0.84}
-                  filter={isFree || active ? `url(#glow${uid})` : undefined}
+                  stroke={stroke}
+                  strokeLinecap={isFree ? "round" : "butt"}
+                  strokeWidth={active ? W + 7 : isHovered ? W + 3 : isFree ? W + 1 : W - 2}
+                  strokeOpacity={dim ? 0.24 : isFree ? 0.96 : active || isHovered ? 0.92 : 0.62}
+                  filter={isFree || active ? `url(#halo${uid})` : undefined}
                 />
-                <path className="seg-focus" d={d} strokeWidth={W + 12} />
+                <path className="seg-focus" d={d} strokeWidth={W + 10} />
               </g>
             );
           })}
         </g>
 
+        {/* Subtle current-time needle */}
         {hasNow && (
           <>
-            <line x1={tx1} y1={ty1} x2={nx} y2={ny} stroke="#F4EFE5" strokeWidth="1.5" strokeLinecap="round" />
-            <circle cx={nx} cy={ny} r="3" fill="#F4EFE5">
+            <line x1={tx1} y1={ty1} x2={nx} y2={ny} stroke="#E7EAF2" strokeOpacity="0.88" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx={nx} cy={ny} r="2.8" fill="#E7EAF2">
               <title>Now</title>
             </circle>
           </>
         )}
       </svg>
-      <div className="center">{children}</div>
+      <div className="timepiece-center">{children}</div>
     </div>
   );
 }

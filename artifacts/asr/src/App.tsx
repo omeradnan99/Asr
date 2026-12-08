@@ -3,11 +3,12 @@ import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
 import { Perspective } from "./screens/Perspective";
 import { Refine } from "./screens/Refine";
-import { Privacy } from "./screens/Privacy";
+import { CommitmentSheet } from "./components/CommitmentSheet";
+import { PreferencesSheet } from "./components/PreferencesSheet";
 import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
 
-type View = "today" | "plan" | "perspective" | "refine" | "privacy";
+type View = "today" | "plan" | "perspective" | "refine";
 const TABS: { id: "today" | "plan" | "perspective"; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "plan", label: "Plan" },
@@ -16,7 +17,15 @@ const TABS: { id: "today" | "plan" | "perspective"; label: string }[] = [
 
 function viewFromHash(): View {
   const h = window.location.hash.replace("#", "");
-  return (["today", "plan", "perspective", "refine", "privacy"] as View[]).includes(h as View) ? (h as View) : "today";
+  return (["today", "plan", "perspective", "refine"] as View[]).includes(h as View) ? (h as View) : "today";
+}
+
+function getAtmosphericPhase(): "night" | "dawn" | "day" | "dusk" {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 9) return "dawn";
+  if (h >= 9 && h < 17) return "day";
+  if (h >= 17 && h < 21) return "dusk";
+  return "night";
 }
 
 export default function App() {
@@ -24,8 +33,14 @@ export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(storage));
   const [storageOk, setStorageOk] = useState(true);
   const [view, setViewState] = useState<View>(viewFromHash);
-  const [planSelectId, setPlanSelectId] = useState<string | null>(null);
-  const [planPrefillFree, setPlanPrefillFree] = useState<{ start: number; duration: number } | null>(null);
+  const [phase] = useState(getAtmosphericPhase);
+
+  const [sheet, setSheet] = useState<{
+    initial: Commitment | null;
+    defaultStart?: number;
+    defaultEnd?: number;
+  } | null>(null);
+  const [prefsOpen, setPrefsOpen] = useState(false);
 
   const setView = useCallback((v: View) => {
     setViewState(v);
@@ -47,50 +62,39 @@ export default function App() {
   const updateSettings = (s: Partial<Settings>) =>
     setState((st) => ({ ...st, settings: { ...st.settings, ...s }, isExample: false }));
 
-  const updateOneCommitment = (updated: Commitment) => {
-    setState((st) => ({
-      ...st,
-      commitments: st.commitments.map((c) => (c.id === updated.id ? updated : c)),
-      isExample: false,
-    }));
+  const handleSaveCommitment = (c: Commitment) => {
+    const exists = state.commitments.some((x) => x.id === c.id);
+    const next = exists ? state.commitments.map((x) => (x.id === c.id ? c : x)) : [...state.commitments, c];
+    update({ commitments: next });
+    setSheet(null);
   };
 
-  const goPlan = (selectId?: string, prefillFree?: { start: number; duration: number }) => {
-    setPlanSelectId(selectId ?? null);
-    setPlanPrefillFree(prefillFree ?? null);
-    setView("plan");
+  const handleRemoveCommitment = (id: string) => {
+    update({ commitments: state.commitments.filter((x) => x.id !== id) });
+    setSheet(null);
   };
 
-  const activeTab = view === "refine" ? "today" : view === "privacy" ? "plan" : view;
+  const activeTab = view === "refine" ? "today" : view;
 
   return (
-    <div className="shell">
-      <div className="atmosphere" aria-hidden="true"><div className="floor-light" /></div>
+    <div className="shell" data-phase={phase}>
+      <div className="atmosphere" aria-hidden="true">
+        <div className="horizon-warmth" />
+      </div>
 
       <header className="topbar">
         <div className="topbar-inner">
-          <button className="brand-btn" onClick={() => setView("today")}>
+          <button type="button" className="brand-btn" onClick={() => setView("today")}>
             <span className="brand-mark">Asr</span>
-            <span className="brand-tag">Make time for what matters.</span>
           </button>
 
-          <nav className="top-nav" aria-label="Primary">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                aria-current={activeTab === t.id ? "page" : undefined}
-                onClick={() => setView(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
-
           <button
-            className={`privacy-btn ${view === "privacy" ? "active" : ""}`}
-            onClick={() => setView(view === "privacy" ? "today" : "privacy")}
+            type="button"
+            className="prefs-trigger"
+            onClick={() => setPrefsOpen(true)}
+            aria-label="Open preferences"
           >
-            Privacy
+            Preferences
           </button>
         </div>
       </header>
@@ -99,52 +103,72 @@ export default function App() {
         {view === "today" && (
           <Today
             state={state}
-            goPlan={goPlan}
-            goRefine={() => setView("refine")}
-            onUpdateCommitment={updateOneCommitment}
+            onMakeMoreRoom={() => setView("refine")}
+            onEditCommitment={(c) => setSheet({ initial: c })}
+            onAddInWindow={(start, end) => setSheet({ initial: null, defaultStart: start, defaultEnd: end % 1440 })}
+            onOpenPlan={() => setView("plan")}
           />
         )}
+
+        {view === "plan" && (
+          <Plan
+            state={state}
+            storageOk={storageOk}
+            onAddNew={(defaultStart, defaultEnd) => setSheet({ initial: null, defaultStart, defaultEnd })}
+            onEditCommitment={(c) => setSheet({ initial: c })}
+          />
+        )}
+
         {view === "refine" && (
           <Refine
             state={state}
             onClose={() => setView("today")}
-            onSettings={updateSettings}
             onAccept={(proposed: Commitment[]) => {
               update({ commitments: proposed });
               setView("today");
             }}
           />
         )}
-        {view === "plan" && (
-          <Plan
-            state={state}
-            storageOk={storageOk}
-            initialSelectId={planSelectId}
-            prefillFree={planPrefillFree}
-            onClearPrefill={() => setPlanPrefillFree(null)}
-            onChange={(commitments) => update({ commitments })}
-            onSettings={updateSettings}
-            onReset={() => setState(resetState(storage))}
-          />
-        )}
-        {view === "privacy" && <Privacy onClose={() => setView("today")} />}
-        {view === "perspective" && (
-          <Perspective
-            state={state}
-            setDays={(d) => setState((s) => ({ ...s, settings: { ...s.settings, ramadanDays: d } }))}
-          />
-        )}
+
+        {view === "perspective" && <Perspective state={state} />}
       </main>
 
-      <nav className="nav mobile-nav" aria-label="Primary mobile">
-        <div className="nav-inner">
+      {/* Floating optical-glass navigation capsule */}
+      <nav className="floating-nav" aria-label="Primary">
+        <div className="nav-capsule">
           {TABS.map((t) => (
-            <button key={t.id} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => setView(t.id)}>
+            <button
+              key={t.id}
+              type="button"
+              aria-current={activeTab === t.id ? "page" : undefined}
+              onClick={() => setView(t.id)}
+            >
               {t.label}
             </button>
           ))}
         </div>
       </nav>
+
+      {sheet && (
+        <CommitmentSheet
+          initial={sheet.initial}
+          defaultStart={sheet.defaultStart}
+          defaultEnd={sheet.defaultEnd}
+          onSave={handleSaveCommitment}
+          onRemove={handleRemoveCommitment}
+          onCancel={() => setSheet(null)}
+        />
+      )}
+
+      {prefsOpen && (
+        <PreferencesSheet
+          settings={state.settings}
+          onSettings={updateSettings}
+          onApplyPreset={(commitments) => update({ commitments })}
+          onReset={() => setState(resetState(storage))}
+          onClose={() => setPrefsOpen(false)}
+        />
+      )}
     </div>
   );
 }
