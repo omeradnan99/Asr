@@ -40,4 +40,6 @@ export const DEFAULT_SETTINGS: Settings = {
   sleepTargetMinutes: 480,
   minWindowMinutes: 15,
   ramadanDays: 30,
+  prayerMethod: "ISNA",
+  juristicSchool: "standard",
 };

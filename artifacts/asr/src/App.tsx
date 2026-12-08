@@ -5,6 +5,7 @@ import { Perspective } from "./screens/Perspective";
 import { Refine } from "./screens/Refine";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
+import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
 import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
 
@@ -59,8 +60,38 @@ export default function App() {
   }, [state]);
 
   const update = (patch: Partial<AppState>) => setState((s) => ({ ...s, ...patch, isExample: false }));
+
   const updateSettings = (s: Partial<Settings>) =>
-    setState((st) => ({ ...st, settings: { ...st.settings, ...s }, isExample: false }));
+    setState((st) => {
+      const nextSettings: Settings = { ...st.settings, ...s };
+      const prayerConfigChanged =
+        "location" in s || "prayerMethod" in s || "juristicSchool" in s;
+      let nextCommitments = st.commitments;
+      if (prayerConfigChanged && nextSettings.location) {
+        const times = calculatePrayerTimes({
+          lat: nextSettings.location.lat,
+          lng: nextSettings.location.lng,
+          tz: nextSettings.location.tz,
+          method: nextSettings.prayerMethod,
+          school: nextSettings.juristicSchool,
+        });
+        nextCommitments = applyPrayerTimesToSchedule(st.commitments, times);
+      }
+      return {
+        ...st,
+        commitments: nextCommitments,
+        settings: nextSettings,
+        isExample: false,
+      };
+    });
+
+  const handleCompleteQuiz = (commitments: Commitment[], settingsPatch: Partial<Settings>) =>
+    setState((st) => ({
+      ...st,
+      commitments,
+      settings: { ...st.settings, ...settingsPatch },
+      isExample: false,
+    }));
 
   const handleSaveCommitment = (c: Commitment) => {
     const exists = state.commitments.some((x) => x.id === c.id);
@@ -116,6 +147,7 @@ export default function App() {
             storageOk={storageOk}
             onAddNew={(defaultStart, defaultEnd) => setSheet({ initial: null, defaultStart, defaultEnd })}
             onEditCommitment={(c) => setSheet({ initial: c })}
+            onCompleteQuiz={handleCompleteQuiz}
           />
         )}
 

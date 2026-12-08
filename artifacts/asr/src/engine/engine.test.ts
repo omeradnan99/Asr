@@ -4,6 +4,8 @@ import { buildTimeline, conflictMinutes, freeWindows, sleepMinutes, withinPermit
 import { formatCompact, formatDuration, formatRange, parseClock, spanMinutes, unionIntervals } from "./time";
 import { refineSchedule } from "./optimizer";
 import { EXAMPLE_COMMITMENTS } from "./defaults";
+import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./prayers";
+import { buildScheduleFromQuiz, defaultQuizAnswers } from "./quiz";
 import { defaultState, loadState, resetState, saveState, STORAGE_KEY, parseState, type StorageLike } from "../store";
 import type { Commitment } from "./types";
 
@@ -228,4 +230,58 @@ test("corrupt or unavailable storage falls back to the example", () => {
   const s = parseState(JSON.stringify({ commitments: [{ id: 1 }, { id: "a", name: "x", category: "work", start: 5, end: 5, flexible: false }], settings: { sleepTargetMinutes: 99999 } }));
   assert.equal(s.commitments.length, 0);
   assert.equal(s.settings.sleepTargetMinutes, 480);
+});
+
+test("offline prayer calculator produces chronological times and Hanafi Asr/Dhuhr shift", () => {
+  const date = new Date(2026, 2, 15); // March 15, 2026 (Ramadan)
+  const standard = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "standard",
+    date,
+    tzOffsetHours: -5,
+  });
+  const hanafi = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "hanafi",
+    date,
+    tzOffsetHours: -5,
+  });
+  assert.ok(standard.Fajr < standard.Dhuhr);
+  assert.ok(standard.Dhuhr < standard.Asr);
+  assert.ok(standard.Asr < standard.Maghrib);
+  assert.ok(standard.Maghrib < standard.Isha);
+  // Hanafi Asr is strictly later than Standard Asr (~40-65 minutes later)
+  assert.ok(hanafi.Asr - standard.Asr >= 30 && hanafi.Asr - standard.Asr <= 90);
+  // Hanafi Dhuhr carries the post-zenith precaution margin
+  assert.ok(hanafi.Dhuhr >= standard.Dhuhr);
+
+  const updated = applyPrayerTimesToSchedule(EXAMPLE_COMMITMENTS, hanafi);
+  const asr = updated.find((c) => c.name === "Asr")!;
+  assert.equal(asr.start, hanafi.Asr);
+  assert.equal(spanMinutes(asr.start, asr.end), 15);
+});
+
+test("guided questionnaire builds a conflict-free schedule with 15-minute prayers", () => {
+  const prayers = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "hanafi",
+    date: new Date(2026, 2, 15),
+    tzOffsetHours: -5,
+  });
+  const answers = defaultQuizAnswers(prayers);
+  const schedule = buildScheduleFromQuiz(answers, prayers);
+  const timeline = buildTimeline(schedule, 15);
+  assert.equal(timeline.conflicts.length, 0);
+  for (const name of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const) {
+    const p = schedule.find((c) => c.name === name);
+    assert.ok(p, `${name} scheduled`);
+    assert.equal(spanMinutes(p.start, p.end), 15);
+  }
+  assert.ok(timeline.meaningfulMinutes > 0);
 });

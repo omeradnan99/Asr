@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Ribbon } from "../components/Ribbon";
+import { ScheduleQuiz } from "../components/ScheduleQuiz";
 import { buildTimeline } from "../engine/schedule";
-import type { Commitment, Segment } from "../engine/types";
+import type { Commitment, Segment, Settings } from "../engine/types";
 import type { AppState } from "../store";
 
 interface Props {
@@ -9,16 +10,31 @@ interface Props {
   storageOk: boolean;
   onAddNew: (defaultStart?: number, defaultEnd?: number) => void;
   onEditCommitment: (c: Commitment) => void;
+  onCompleteQuiz: (commitments: Commitment[], settingsPatch: Partial<Settings>) => void;
 }
 
-export function Plan({ state, storageOk, onAddNew, onEditCommitment }: Props) {
-  const { commitments, settings } = state;
+export function Plan({ state, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
+  const { commitments, settings, isExample } = state;
   const [selectedGapStart, setSelectedGapStart] = useState<number | null>(null);
+  const [showQuiz, setShowQuiz] = useState<boolean>(isExample);
 
   const timeline = useMemo(
     () => buildTimeline(commitments, settings.minWindowMinutes),
     [commitments, settings.minWindowMinutes],
   );
+
+  if (showQuiz) {
+    return (
+      <ScheduleQuiz
+        settings={settings}
+        onComplete={(nextCommitments, patch) => {
+          onCompleteQuiz(nextCommitments, patch);
+          setShowQuiz(false);
+        }}
+        onSkip={() => setShowQuiz(false)}
+      />
+    );
+  }
 
   const handleAddInGap = (seg: Segment) => {
     setSelectedGapStart(null);
@@ -30,11 +46,20 @@ export function Plan({ state, storageOk, onAddNew, onEditCommitment }: Props) {
       <div className="plan-header">
         <div>
           <h1 className="editorial-heading">Compose your day.</h1>
-          <p className="editorial-sub">A little more space for what matters.</p>
+          <p className="editorial-sub">
+            {settings.location
+              ? `${settings.location.label} · ${settings.juristicSchool === "hanafi" ? "Hanafi" : "Standard"} prayers`
+              : "A little more space for what matters."}
+          </p>
         </div>
-        <button type="button" className="glass-primary" onClick={() => onAddNew()}>
-          + Add to my day
-        </button>
+        <div className="plan-header-actions">
+          <button type="button" className="glass-ghost" onClick={() => setShowQuiz(true)}>
+            Guided setup
+          </button>
+          <button type="button" className="glass-primary" onClick={() => onAddNew()}>
+            + Add to my day
+          </button>
+        </div>
       </div>
 
       {(timeline.conflicts.length > 0 || !storageOk) && (

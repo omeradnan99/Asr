@@ -1,7 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  CITIES,
+  PRAYER_METHOD_META,
+  calculatePrayerTimes,
+  defaultMethodForCoords,
+  nearestCityLabel,
+} from "../engine/prayers";
 import { SCHEDULE_PRESETS } from "../engine/presets";
-import { formatCompact } from "../engine/time";
-import type { Commitment, Settings } from "../engine/types";
+import { formatCompact, formatTime } from "../engine/time";
+import type { Commitment, PrayerMethod, Settings } from "../engine/types";
 
 interface Props {
   settings: Settings;
@@ -12,6 +19,7 @@ interface Props {
 }
 
 const WINDOW_OPTIONS = [15, 30, 45, 60];
+const METHODS = Object.keys(PRAYER_METHOD_META) as PrayerMethod[];
 
 const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -20,6 +28,8 @@ const newId = () =>
 
 export function PreferencesSheet({ settings, onSettings, onApplyPreset, onReset, onClose }: Props) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [geoMsg, setGeoMsg] = useState("");
+  const [geoBusy, setGeoBusy] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -31,6 +41,54 @@ export function PreferencesSheet({ settings, onSettings, onApplyPreset, onReset,
 
   const sleepPct = ((settings.sleepTargetMinutes - 360) / (600 - 360)) * 100;
 
+  const calculatedPrayers = useMemo(() => {
+    if (!settings.location) return null;
+    return calculatePrayerTimes({
+      lat: settings.location.lat,
+      lng: settings.location.lng,
+      tz: settings.location.tz,
+      method: settings.prayerMethod,
+      school: settings.juristicSchool,
+    });
+  }, [settings.location, settings.prayerMethod, settings.juristicSchool]);
+
+  const handleDetectLocation = () => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGeoMsg("Geolocation unavailable. Select a city below.");
+      return;
+    }
+    setGeoBusy(true);
+    setGeoMsg("Detecting location…");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const label = nearestCityLabel(lat, lng);
+        onSettings({
+          location: { label, lat, lng },
+          prayerMethod: defaultMethodForCoords(lat, lng),
+        });
+        setGeoMsg(`Updated to ${label}`);
+        setGeoBusy(false);
+      },
+      () => {
+        setGeoMsg("Location permission declined. Select a city below.");
+        setGeoBusy(false);
+      },
+      { timeout: 8000 },
+    );
+  };
+
+  const handleCitySelect = (label: string) => {
+    const found = CITIES.find((c) => c.label === label);
+    if (!found) return;
+    setGeoMsg("");
+    onSettings({
+      location: { label: found.label, lat: found.lat, lng: found.lng, tz: found.tz },
+      prayerMethod: found.defaultMethod,
+    });
+  };
+
   return (
     <div className="sheet-backdrop" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
       <div className="glass-sheet prefs-sheet" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
@@ -41,6 +99,92 @@ export function PreferencesSheet({ settings, onSettings, onApplyPreset, onReset,
         </div>
 
         <div className="prefs-body">
+          {/* Prayer Times & Location */}
+          <div className="pref-section">
+            <div className="pref-row-head">
+              <span className="pref-label">Prayer times & location</span>
+              {settings.location && <span className="field-hint">{settings.location.label}</span>}
+            </div>
+            <div className="quiz-location-row">
+              <button
+                type="button"
+                className="glass-ghost-sm"
+                onClick={handleDetectLocation}
+                disabled={geoBusy}
+              >
+                {geoBusy ? "Detecting…" : "Use my location"}
+              </button>
+              <select
+                className="glass-input glass-select"
+                aria-label="Choose city for prayer times"
+                value={
+                  settings.location && CITIES.some((c) => c.label === settings.location?.label)
+                    ? settings.location.label
+                    : ""
+                }
+                onChange={(e) => handleCitySelect(e.target.value)}
+              >
+                <option value="" disabled>
+                  {settings.location ? settings.location.label : "Select a city…"}
+                </option>
+                {CITIES.map((c) => (
+                  <option key={c.label} value={c.label}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {geoMsg && <p className="field-hint">{geoMsg}</p>}
+
+            <span className="pref-label">Juristic school (Dhuhr & Asr)</span>
+            <div className="seg-group-row">
+              <button
+                type="button"
+                className={`seg-btn ${settings.juristicSchool === "standard" ? "active" : ""}`}
+                aria-pressed={settings.juristicSchool === "standard"}
+                onClick={() => onSettings({ juristicSchool: "standard" })}
+              >
+                Standard
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${settings.juristicSchool === "hanafi" ? "active" : ""}`}
+                aria-pressed={settings.juristicSchool === "hanafi"}
+                onClick={() => onSettings({ juristicSchool: "hanafi" })}
+              >
+                Hanafi
+              </button>
+            </div>
+            <p className="field-hint">
+              Hanafi applies the later Asr shadow ratio and post-zenith Dhuhr margin.
+            </p>
+
+            <label htmlFor="pref-method" className="pref-label">Calculation method</label>
+            <select
+              id="pref-method"
+              className="glass-input glass-select"
+              value={settings.prayerMethod}
+              onChange={(e) => onSettings({ prayerMethod: e.target.value as PrayerMethod })}
+            >
+              {METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {PRAYER_METHOD_META[m].label}
+                </option>
+              ))}
+            </select>
+
+            {calculatedPrayers && (
+              <div className="prayer-strip compact" aria-label="Active 15-minute prayer windows">
+                {(["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const).map((name) => (
+                  <div key={name} className="prayer-chip">
+                    <span className="prayer-chip-name">{name}</span>
+                    <span className="prayer-chip-time">{formatTime(calculatedPrayers[name])}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Sleep target */}
           <div className="pref-section">
             <div className="pref-row-head">
@@ -122,8 +266,7 @@ export function PreferencesSheet({ settings, onSettings, onApplyPreset, onReset,
           <div className="pref-section pref-privacy">
             <span className="pref-label">Privacy</span>
             <p className="field-hint">
-              Everything stays on this device in local storage. No accounts, no servers, no analytics, and no tracking.
-              Asr is not a prayer tracker or medical tool — unallocated time is simply space for what matters to you.
+              Everything stays on this device in local storage. Prayer times are calculated offline — no servers, no analytics, and no tracking.
             </p>
           </div>
 

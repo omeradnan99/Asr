@@ -3,6 +3,17 @@ export type Category = "sleep" | "work" | "masjid" | "other";
 export const DAY = 1440;
 export const STEP = 15;
 
+export type PrayerMethod = "ISNA" | "MWL" | "UmmAlQura" | "Karachi" | "Egyptian";
+export type JuristicSchool = "standard" | "hanafi";
+
+export interface UserLocation {
+  label: string;
+  lat: number;
+  lng: number;
+  /** Optional IANA timezone (e.g. "America/Chicago") for accurate local prayer times */
+  tz?: string;
+}
+
 export interface Commitment {
   id: string;
   name: string;
@@ -22,6 +33,9 @@ export interface Settings {
   sleepTargetMinutes: number;
   minWindowMinutes: number;
   ramadanDays: 29 | 30;
+  location?: UserLocation;
+  prayerMethod: PrayerMethod;
+  juristicSchool: JuristicSchool;
 }
 
 /** Half-open interval [start, end) in minutes, 0 <= start < end <= 1440. */
