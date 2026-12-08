@@ -42,7 +42,7 @@ export function Plan({ state, storageOk, onAddNew, onEditCommitment, onCompleteQ
   };
 
   return (
-    <div className="screen plan-layout">
+    <div className="screen plan-layout plan-fade-in">
       <div className="plan-header">
         <div>
           <h1 className="editorial-heading">Compose your day.</h1>
