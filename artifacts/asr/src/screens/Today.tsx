@@ -3,7 +3,7 @@ import { Radial, segmentLabel, type PrayerMark } from "../components/Radial";
 import { buildTimeline } from "../engine/schedule";
 import { formatCompact, formatDuration, formatRange } from "../engine/time";
 import { useCountUp, useNowMinutes } from "../hooks";
-import { PRAYER_NAMES, skyGradientCss, type SkyAnchors } from "../sky";
+import { PRAYER_NAMES, skyColorAt, type SkyAnchors } from "../sky";
 import type { Commitment } from "../engine/types";
 import type { AppState } from "../store";
 
@@ -159,38 +159,51 @@ export function Today({ state, anchors, onMakeMoreRoom, onEditCommitment, onAddI
           </div>
         )}
 
-        <section className="windows-editorial" aria-label="Available windows today">
+        <section className="windows-panel" aria-label="Available windows today">
+          <div className="windows-panel-head">
+            <span className="panel-eyebrow">Open windows today</span>
+            <span className="panel-pill">
+              {meaningful.length === 0
+                ? "None today"
+                : `${meaningful.length} ${meaningful.length === 1 ? "opening" : "openings"}`}
+            </span>
+          </div>
           {meaningful.length === 0 ? (
             <p className="editorial-empty">
               No uninterrupted openings of {formatDuration(settings.minWindowMinutes)} or more today.
             </p>
           ) : (
-            meaningful.map((w, i) => {
-              const isSelected = seg?.kind === "free" && seg.start === w.start;
-              const isLongest = w.duration === timeline.longestMinutes;
-              return (
-                <button
-                  key={w.start}
-                  type="button"
-                  className={`editorial-window ${isLongest ? "is-longest" : ""} ${isSelected ? "is-selected" : ""}`}
-                  style={{ "--i": i } as React.CSSProperties}
-                  aria-pressed={isSelected}
-                  onClick={() => selectWindow(w.start)}
-                >
-                  <span
-                    className="window-sky"
-                    style={{ background: skyGradientCss(w.start, w.end, anchors) }}
-                    aria-hidden="true"
-                  />
-                  <span className="window-text">
-                    {isLongest && <span className="window-tag">Longest window</span>}
-                    <span className="editorial-window-title">{poeticWindowTitle(w.start)}</span>
-                    <span className="editorial-window-time">{formatRange(w.start, w.end)}</span>
-                  </span>
-                  <span className="window-duration">{formatCompact(w.duration)}</span>
-                </button>
-              );
-            })
+            <div className="windows-editorial">
+              {meaningful.map((w, i) => {
+                const isSelected = seg?.kind === "free" && seg.start === w.start;
+                const isLongest = w.duration === timeline.longestMinutes;
+                const midpoint = w.start + w.duration / 2;
+                return (
+                  <button
+                    key={w.start}
+                    type="button"
+                    className={`editorial-window ${isLongest ? "is-longest" : ""} ${isSelected ? "is-selected" : ""}`}
+                    style={{ "--i": i } as React.CSSProperties}
+                    aria-pressed={isSelected}
+                    onClick={() => selectWindow(w.start)}
+                  >
+                    <span
+                      className="window-dot"
+                      style={{ backgroundColor: skyColorAt(midpoint, anchors) }}
+                      aria-hidden="true"
+                    />
+                    <span className="window-text">
+                      <span className="editorial-window-head">
+                        <span className="editorial-window-title">{poeticWindowTitle(w.start)}</span>
+                        {isLongest && <span className="window-tag">Longest</span>}
+                      </span>
+                      <span className="editorial-window-time">{formatRange(w.start, w.end)}</span>
+                    </span>
+                    <span className="window-duration">{formatCompact(w.duration)}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </section>
 

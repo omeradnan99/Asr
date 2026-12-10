@@ -23,14 +23,13 @@ React 19 + TypeScript + Vite, hand-written CSS, native SVG charts, localStorage,
 - `artifacts/asr/src/styles.css` — design tokens (text, type and spacing scales, glass, sky) and all screen styles
 - `artifacts/asr/public/sw.js` — app-shell caching, `public/fonts/` — Instrument Serif (SIL OFL, licence included)
 
-## Design: "The sky keeps the time"
+## Design: Calm Precision & Daily Gradient
 
-- One 24-hour sky palette (night indigo, first light before Fajr, pale day haze, amber at Maghrib, back to night) is the colour system for everything. `skyColorAt(minute, anchors)` in `src/sky.ts` is the single source; the dial, the Plan ribbon and the Make more room bars all ask it for colours. Do not hard-code per-category colours.
-- The palette turns at the five prayer times ("anchors"): calculated times when a location is set, otherwise the prayer times in the schedule, otherwise fixed clock hours.
-- Commitments are painted in the colour of their hours; free time is always warm white light; overlaps are hatched.
-- Plan timeline rows follow a one-line convention ("The sky speaks, the words whisper"): compact start time in the left margin (AM/PM only at day start and noon), activity name (none for gaps), right-aligned serif short duration (omitted for prayers), dashed strip edge for flexible items, and tap-to-expand in place for full range/duration and Edit.
-- The background (`Atmosphere.tsx`) is static layers (stars, moon glow, horizon light, dunes, grain). `App.tsx` re-tints it through the `--sky-*` CSS variables from `skyBackgroundVars`. It always stays dark; the sky colour is only an undertone, so text contrast holds at every hour. There is no light theme.
-- Text uses only `--text`, `--text-2`, `--text-3` and `--sand-glow`; sizes and gaps come from the `--fs-*` and `--s-*` scales.
+- **App shell & background:** `dayThemeVars(minute)` in `src/sky.ts` drives a full-screen vertical gradient (`Atmosphere.tsx`) that shifts smoothly from warm vanilla white in the morning through light stone, soft taupe, and evening slate to soft charcoal overnight, with continuous interpolation across midnight. Foregrounds, panels, sheets, inputs, native controls, and chart chrome switch cleanly between light and dark polarities (`data-polarity="light" | "dark"`) and enforce at least 4.5:1 WCAG contrast at every 5-minute interval.
+- **Typography & surfaces:** Clean sans-serif hierarchy (`--sans`) with tight-tracked bold headings and numerals, tracked uppercase section eyebrows, matte outlined panels with hairline row dividers, and high-contrast matte buttons.
+- **Time visualizations:** One prayer-anchored 24-hour palette (`skyColorAt(minute, anchors)` in `src/sky.ts`) colors commitments on the 24-hour dial, the Plan ribbon, the Make more room bars, and Today's open-window dots. Do not hard-code per-category colors.
+- The prayer-anchored palette turns at the five prayer times ("anchors"): calculated times when a location is set, otherwise the prayer times in the schedule, otherwise fixed clock hours.
+- Plan timeline rows follow a one-line convention: compact start time in the left margin (AM/PM only at day start and noon), activity name (none for gaps), right-aligned short duration (omitted for zero-minute prayers), dashed strip edge for flexible items, and tap-to-expand in place for full range/duration and Edit.
 - All motion is CSS (plus `useCountUp` for numerals) and is switched off under `prefers-reduced-motion`.
 
 ## Architecture decisions

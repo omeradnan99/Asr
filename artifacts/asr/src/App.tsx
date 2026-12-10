@@ -13,7 +13,7 @@ import { mod, spanMinutes } from "./engine/time";
 import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
 import { useNowMinutes } from "./hooks";
-import { anchorsFor, skyBackgroundVars, skyPhase } from "./sky";
+import { anchorsFor, dayThemeVars, skyPhase } from "./sky";
 
 type View = "today" | "plan" | "refine";
 
@@ -32,10 +32,19 @@ export default function App() {
     () => anchorsFor(state.settings, state.commitments),
     [state.settings, state.commitments],
   );
-  // The background follows the real sky: re-tinted every five minutes, always dark.
+  // The background follows the device's local clock, shifting from warm vanilla to soft charcoal.
   const skyMinute = Math.floor(now / 5) * 5;
-  const skyStyle = useMemo(() => skyBackgroundVars(skyMinute, anchors) as CSSProperties, [skyMinute, anchors]);
+  const dayTheme = useMemo(() => dayThemeVars(skyMinute, anchors), [skyMinute, anchors]);
   const phase = skyPhase(skyMinute, anchors);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.polarity = dayTheme.polarity;
+    root.style.backgroundColor = dayTheme.themeColor;
+    root.style.colorScheme = dayTheme.polarity;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dayTheme.themeColor);
+  }, [dayTheme.polarity, dayTheme.themeColor]);
 
   const [sheet, setSheet] = useState<{
     initial: Commitment | null;
@@ -150,7 +159,7 @@ export default function App() {
   const activeTab = view === "refine" ? "today" : view;
 
   return (
-    <div className="shell" data-phase={phase} style={skyStyle}>
+    <div className="shell" data-phase={phase} data-polarity={dayTheme.polarity} style={dayTheme.vars as CSSProperties}>
       <Atmosphere />
 
       <header className="topbar">

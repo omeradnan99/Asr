@@ -66,50 +66,27 @@ export function Radial({
   const outer = R + W / 2;
   const [hx1, hy1] = hasNow ? point(now, inner - 9) : [0, 0];
   const [hx2, hy2] = hasNow ? point(now, outer + 9) : [0, 0];
-  const nowColor = hasNow ? skyColorAt(now, anchors) : skyColorAt(0, anchors);
 
   return (
     <div className="timepiece">
       <svg viewBox="-24 -14 448 428" role="group" aria-label="24-hour dial of your day. Select a segment for details.">
         <defs>
-          <radialGradient id={`lens${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0" stopColor="#070b18" stopOpacity="0.9" />
-            <stop offset="0.72" stopColor="#070b18" stopOpacity="0.78" />
-            <stop offset="1" stopColor={nowColor} stopOpacity="0.3" />
-          </radialGradient>
-
           <linearGradient id={`light${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ffffff" />
-            <stop offset="0.6" stopColor="#f6efe0" />
-            <stop offset="1" stopColor="#e9d6ae" />
+            <stop offset="0" stopColor="var(--dial-free-start)" />
+            <stop offset="1" stopColor="var(--dial-free-end)" />
           </linearGradient>
 
           <pattern id={`hatch${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="#161c38" />
-            <rect width="2.4" height="6" fill="#f0c98a" fillOpacity="0.85" />
+            <rect width="6" height="6" fill="var(--dial-hatch-bg)" />
+            <rect width="2.4" height="6" fill="var(--dial-hatch-stripe)" fillOpacity="0.9" />
           </pattern>
-
-          <filter id={`halo${uid}`} filterUnits="userSpaceOnUse" x="-30" y="-30" width="460" height="460">
-            <feGaussianBlur stdDeviation="5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id={`hand${uid}`} filterUnits="userSpaceOnUse" x="-30" y="-30" width="460" height="460">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
         </defs>
 
-        {/* Recessed track and inner lens, tinted by the colour of the sky right now */}
-        <circle cx={C} cy={C} r={R} fill="none" stroke="#050812" strokeOpacity="0.62" strokeWidth={W + 10} />
-        <circle cx={C} cy={C} r={inner - 5} fill={`url(#lens${uid})`} />
-        <circle cx={C} cy={C} r={inner - 5} fill="none" stroke="#dfe6f7" strokeOpacity="0.14" strokeWidth="1" />
-        <circle cx={C} cy={C} r={outer + 5} fill="none" stroke="#dfe6f7" strokeOpacity="0.18" strokeWidth="1" />
+        {/* Recessed track and clean inner dial face */}
+        <circle cx={C} cy={C} r={R} fill="none" stroke="var(--dial-track)" strokeWidth={W + 10} />
+        <circle cx={C} cy={C} r={inner - 5} fill="var(--dial-lens)" />
+        <circle cx={C} cy={C} r={inner - 5} fill="none" stroke="var(--dial-ring-border)" strokeWidth="1" />
+        <circle cx={C} cy={C} r={outer + 5} fill="none" stroke="var(--dial-ring-border)" strokeWidth="1" />
 
         {/* Hour ticks and labels sit inside the ring, leaving the outside for the prayers */}
         {Array.from({ length: 24 }, (_, h) => {
@@ -123,8 +100,8 @@ export function Radial({
               y1={ay}
               x2={bx}
               y2={by}
-              stroke="#dfe6f7"
-              strokeOpacity={major ? 0.6 : 0.26}
+              stroke="var(--dial-tick)"
+              strokeOpacity={major ? 0.72 : 0.3}
               strokeWidth={major ? 1.2 : 0.9}
             />
           );
@@ -138,10 +115,10 @@ export function Radial({
               y={ly + 3.5}
               textAnchor="middle"
               fontSize="9.5"
-              fill="#cfd9f0"
-              fillOpacity="0.72"
+              fontWeight="500"
+              fill="var(--dial-hour-text)"
               fontFamily="var(--sans)"
-              letterSpacing="0.04em"
+              letterSpacing="0.06em"
             >
               {text}
             </text>
@@ -202,16 +179,28 @@ export function Radial({
                 <path d={d} fill="none" stroke="transparent" strokeWidth={W + 26} />
                 <g className="seg" opacity={dim ? 0.3 : isFree ? 1 : active || isHovered ? 1 : 0.9}>
                   {isFree || isConflict ? (
-                    <path
-                      className="seg-draw"
-                      style={{ animationDelay: delay }}
-                      d={d}
-                      fill="none"
-                      stroke={isConflict ? `url(#hatch${uid})` : `url(#light${uid})`}
-                      strokeLinecap="butt"
-                      strokeWidth={width}
-                      filter={isFree ? `url(#halo${uid})` : undefined}
-                    />
+                    <>
+                      {isFree && (
+                        <path
+                          className="seg-draw"
+                          style={{ animationDelay: delay }}
+                          d={d}
+                          fill="none"
+                          stroke="var(--dial-free-outline)"
+                          strokeLinecap="butt"
+                          strokeWidth={width + 2}
+                        />
+                      )}
+                      <path
+                        className="seg-draw"
+                        style={{ animationDelay: delay }}
+                        d={d}
+                        fill="none"
+                        stroke={isConflict ? `url(#hatch${uid})` : `url(#light${uid})`}
+                        strokeLinecap="butt"
+                        strokeWidth={width}
+                      />
+                    </>
                   ) : (
                     slices.map((sl, k) => (
                       <path
@@ -245,13 +234,14 @@ export function Radial({
             const dy = sin > 0.6 ? 10 : sin < -0.6 ? -2 : 4;
             return (
               <g key={p.name}>
-                <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#fff3d6" strokeOpacity="0.95" strokeWidth="1.3" />
+                <line x1={ax} y1={ay} x2={bx} y2={by} stroke="var(--dial-prayer-tick)" strokeOpacity="0.95" strokeWidth="1.4" />
                 <text
                   x={lx}
                   y={ly + dy}
                   textAnchor={anchor}
-                  fontSize="11.5"
-                  fill="#f1dfb8"
+                  fontSize="11"
+                  fontWeight="500"
+                  fill="var(--dial-prayer-text)"
                   fontFamily="var(--sans)"
                   letterSpacing="0.02em"
                 >
@@ -262,13 +252,13 @@ export function Radial({
           })}
         </g>
 
-        {/* Current time: a clear hand with a soft glow */}
+        {/* Current time: a crisp indicator hand */}
         {hasNow && (
           <g className="now-hand" pointerEvents="none">
-            <circle className="now-pulse" cx={hx2} cy={hy2} r="9" fill="#ffffff" />
-            <g filter={`url(#hand${uid})`}>
-              <line x1={hx1} y1={hy1} x2={hx2} y2={hy2} stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
-              <circle cx={hx2} cy={hy2} r="4" fill="#ffffff">
+            <circle className="now-pulse" cx={hx2} cy={hy2} r="8" fill="var(--dial-now)" />
+            <g>
+              <line x1={hx1} y1={hy1} x2={hx2} y2={hy2} stroke="var(--dial-now)" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx={hx2} cy={hy2} r="3.8" fill="var(--dial-now)">
                 <title>Now</title>
               </circle>
             </g>

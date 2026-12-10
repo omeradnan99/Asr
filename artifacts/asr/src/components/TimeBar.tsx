@@ -78,21 +78,17 @@ export function TimeBar({
           ))}
         </linearGradient>
         <linearGradient id={`free-bar-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#ecdcb8" />
+          <stop offset="0" stopColor="var(--dial-free-start)" />
+          <stop offset="1" stopColor="var(--dial-free-end)" />
         </linearGradient>
         <pattern id={`hatch-bar-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="6" height="6" fill="#161c38" />
-          <rect width="2.4" height="6" fill="#f0c98a" fillOpacity="0.85" />
+          <rect width="6" height="6" fill="var(--dial-hatch-bg)" />
+          <rect width="2.4" height="6" fill="var(--dial-hatch-stripe)" fillOpacity="0.9" />
         </pattern>
-        <filter id={`glow-bar-${uid}`} filterUnits="userSpaceOnUse" x="-20" y="-20" width="1000" height="140">
-          <feGaussianBlur stdDeviation="6" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
       </defs>
 
       {/* Recessed rail */}
-      <rect x={0} y={TOP} width={W} height={H} rx={12} fill="#050812" fillOpacity="0.6" stroke="#dfe6f7" strokeOpacity="0.14" strokeWidth="1" />
+      <rect x={0} y={TOP} width={W} height={H} rx={12} fill="var(--bar-rail-fill)" stroke="var(--bar-rail-stroke)" strokeWidth="1" />
 
       {/* Where each moved commitment used to sit */}
       {moves.flatMap((m) => {
@@ -108,8 +104,8 @@ export function TimeBar({
             height={H - 10}
             rx={7}
             fill="none"
-            stroke="#f1dfb8"
-            strokeOpacity={isHighlighted ? 0.95 : dim ? 0.25 : 0.7}
+            stroke="var(--sand-glow)"
+            strokeOpacity={isHighlighted ? 0.95 : dim ? 0.25 : 0.72}
             strokeWidth={isHighlighted ? 1.8 : 1.4}
             strokeDasharray="5 5"
           />
@@ -148,9 +144,8 @@ export function TimeBar({
                   : `url(#sky-bar-${uid})`
             }
             opacity={dim ? 0.28 : 1}
-            stroke={isHighlighted ? "#ffffff" : "none"}
-            strokeWidth={isHighlighted ? 2 : 0}
-            filter={isFree ? `url(#glow-bar-${uid})` : undefined}
+            stroke={isHighlighted ? "var(--text)" : isFree ? "var(--dial-free-outline)" : "none"}
+            strokeWidth={isHighlighted ? 2 : isFree ? 1.2 : 0}
             style={{
               cursor: interactive ? "pointer" : "default",
               ...(move ? ({ "--slide-from": `${x(offsetMinutes(move)).toFixed(1)}px` } as React.CSSProperties) : null),
@@ -169,7 +164,7 @@ export function TimeBar({
         [1080, "6 PM", "middle"],
         [1440, "12 AM", "end"],
       ].map(([m, t, a]) => (
-        <text key={String(m)} x={x(m as number)} y={H + TOP + 32} fontSize="16" fill="#c3cee6" textAnchor={a as "start" | "middle" | "end"} fontFamily="var(--sans)">
+        <text key={String(m)} x={x(m as number)} y={H + TOP + 32} fontSize="16" fill="var(--text-2)" textAnchor={a as "start" | "middle" | "end"} fontFamily="var(--sans)">
           {t}
         </text>
       ))}
