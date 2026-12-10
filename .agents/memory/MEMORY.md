@@ -1,2 +1,2 @@
 - [Verifying Asr visuals](visual-verification.md) — screenshots land mid-animation and on UTC night; how to check final state, plus the design brief limits.
-- [Screenshot-led theme](reference-theme.md) — the supplied Calibrate image is the user's visual target; retain Asr's function and simplicity, not the older serif-led styling.
+- [Reference theme and daily gradient](reference-theme.md) — Calibrate typography and controls, with vanilla-to-charcoal days replacing the always-dark sky.
