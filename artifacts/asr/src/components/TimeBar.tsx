@@ -23,6 +23,8 @@ interface Props {
   highlightName?: string | null;
   /** Commitments that changed place. Each one slides from its old position to its new one. */
   moves?: BarMove[];
+  /** Per-commitment replay counters; incrementing a name replays its slide animation. */
+  replayCounts?: Record<string, number>;
   onSelectSegment?: (segment: Segment) => void;
 }
 
@@ -55,6 +57,7 @@ export function TimeBar({
   anchors = DEFAULT_ANCHORS,
   highlightName = null,
   moves = [],
+  replayCounts,
   onSelectSegment,
 }: Props) {
   const uid = useId().replace(/:/g, "");
@@ -92,8 +95,10 @@ export function TimeBar({
       <rect x={0} y={TOP} width={W} height={H} rx={12} fill="#050812" fillOpacity="0.6" stroke="#dfe6f7" strokeOpacity="0.14" strokeWidth="1" />
 
       {/* Where each moved commitment used to sit */}
-      {moves.flatMap((m) =>
-        pieces(m.fromStart, m.fromEnd).map(([a, b], i) => (
+      {moves.flatMap((m) => {
+        const isHighlighted = highlightName !== null && highlightName === m.name;
+        const dim = highlightName !== null && !isHighlighted;
+        return pieces(m.fromStart, m.fromEnd).map(([a, b], i) => (
           <rect
             key={`ghost-${m.name}-${i}`}
             className="timebar-ghost"
@@ -104,12 +109,12 @@ export function TimeBar({
             rx={7}
             fill="none"
             stroke="#f1dfb8"
-            strokeOpacity="0.7"
-            strokeWidth="1.4"
+            strokeOpacity={isHighlighted ? 0.95 : dim ? 0.25 : 0.7}
+            strokeWidth={isHighlighted ? 1.8 : 1.4}
             strokeDasharray="5 5"
           />
-        )),
-      )}
+        ));
+      })}
 
       {rects.map((r) => {
         const isFree = r.seg.kind === "free";
@@ -117,12 +122,19 @@ export function TimeBar({
         const dim = highlightName !== null && !isHighlighted;
         const interactive = Boolean(onSelectSegment);
         const move = moves.find((m) => r.seg.names.includes(m.name));
+        const replayCount = move ? (replayCounts?.[move.name] ?? 0) : 0;
         const title = `${isFree ? KIND_LABEL.free : r.seg.names.join(" · ")} (${formatRange(r.seg.start, r.seg.end)}, ${formatDuration(r.seg.duration)})`;
         const lift = isFree || isHighlighted;
         return (
           <rect
-            key={r.key}
-            className={move ? "timebar-seg is-moving" : "timebar-seg"}
+            key={replayCount > 0 ? `${r.key}-replay-${replayCount}` : r.key}
+            className={
+              move
+                ? replayCount > 0
+                  ? "timebar-seg is-moving is-replaying"
+                  : "timebar-seg is-moving"
+                : "timebar-seg"
+            }
             x={r.x + 2}
             y={lift ? TOP + 1 : TOP + 5}
             width={Math.max(0, r.w - 4)}

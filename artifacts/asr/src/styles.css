@@ -1070,11 +1070,17 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .timebar-seg.is-moving {
   animation: barSlide 1300ms var(--ease-out) 500ms both;
 }
+.timebar-seg.is-moving.is-replaying {
+  animation-delay: 0ms;
+}
 @keyframes barSlide {
   from { transform: translateX(var(--slide-from, 0px)); }
   to { transform: none; }
 }
-.timebar-ghost { animation: segIn 400ms ease 300ms both; }
+.timebar-ghost {
+  animation: segIn 400ms ease 300ms both;
+  transition: stroke-opacity 200ms ease;
+}
 
 .shifts-editorial { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .shift-line {
@@ -1405,6 +1411,10 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+  .timebar-seg.is-moving,
+  .timebar-ghost {
+    animation: none !important;
   }
   .now-pulse { display: none; }
 }

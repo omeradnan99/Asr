@@ -17,6 +17,7 @@ interface Props {
 export function Refine({ state, anchors, onAccept, onClose }: Props) {
   const { commitments, settings } = state;
   const [highlightName, setHighlightName] = useState<string | null>(null);
+  const [replayCounts, setReplayCounts] = useState<Record<string, number>>({});
 
   const result = useMemo(
     () =>
@@ -103,6 +104,7 @@ export function Refine({ state, anchors, onAccept, onClose }: Props) {
               timeline={after}
               anchors={anchors}
               moves={result.changes}
+              replayCounts={replayCounts}
               label={`Proposed rhythm. ${formatCompact(after.meaningfulMinutes)} available.`}
               highlightName={highlightName}
               onSelectSegment={(seg) => {
@@ -123,7 +125,14 @@ export function Refine({ state, anchors, onAccept, onClose }: Props) {
                 key={c.id}
                 type="button"
                 className={`shift-line ${active ? "is-selected" : ""}`}
-                onClick={() => setHighlightName(active ? null : c.name)}
+                aria-pressed={active}
+                onClick={() => {
+                  setHighlightName(active ? null : c.name);
+                  setReplayCounts((prev) => ({
+                    ...prev,
+                    [c.name]: (prev[c.name] ?? 0) + 1,
+                  }));
+                }}
               >
                 <span className="shift-name">{c.name}</span>
                 <span className="shift-range">
