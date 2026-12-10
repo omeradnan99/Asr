@@ -331,3 +331,51 @@ export function skyPhase(minute: number, anchors: SkyAnchors = DEFAULT_ANCHORS):
   if (within(anchors.maghrib - 60, anchors.maghrib + 50)) return "sunset";
   return "night";
 }
+
+/**
+ * Concise, factual prayer-anchor subtitle for an open window (e.g., "After Fajr",
+ * "Between Dhuhr & Asr", "Around Maghrib", "Before Fajr").
+ */
+export function prayerAnchorLabel(start: number, end: number, anchors: SkyAnchors = DEFAULT_ANCHORS): string {
+  const prayers: { name: string; minute: number }[] = [
+    { name: "Fajr", minute: anchors.fajr },
+    { name: "Dhuhr", minute: anchors.dhuhr },
+    { name: "Asr", minute: anchors.asr },
+    { name: "Maghrib", minute: anchors.maghrib },
+    { name: "Isha", minute: anchors.isha },
+  ];
+
+  const s = mod(start);
+  const span = end > start ? end - start : end + DAY - start;
+  const e = s + span;
+
+  // Check if any prayer falls strictly inside the open window (handling midnight wrap)
+  const inside = prayers.filter((p) => {
+    const m = p.minute;
+    return (m > s && m < e) || (m + DAY > s && m + DAY < e);
+  });
+  if (inside.length === 1) return `Around ${inside[0].name}`;
+  if (inside.length > 1) return `${inside[0].name} to ${inside[inside.length - 1].name}`;
+
+  // Otherwise locate the surrounding prayers (prev <= s < next)
+  let prev = prayers[prayers.length - 1];
+  let next = prayers[0];
+  for (let i = 0; i < prayers.length; i++) {
+    if (prayers[i].minute <= s) {
+      prev = prayers[i];
+      next = prayers[(i + 1) % prayers.length];
+    }
+  }
+
+  const distFromPrev = mod(s - prev.minute);
+  const distToNext = mod(next.minute - mod(e));
+
+  // Overnight stretch between Isha and Fajr
+  if (prev.name === "Isha" && next.name === "Fajr") {
+    return s >= anchors.isha ? "After Isha" : "Before Fajr";
+  }
+
+  if (distFromPrev <= 25) return `After ${prev.name}`;
+  if (distToNext <= 45) return `Before ${next.name}`;
+  return `Between ${prev.name} & ${next.name}`;
+}

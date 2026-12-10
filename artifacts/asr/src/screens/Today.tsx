@@ -3,7 +3,7 @@ import { Radial, segmentLabel, type PrayerMark } from "../components/Radial";
 import { buildTimeline } from "../engine/schedule";
 import { formatCompact, formatDuration, formatRange } from "../engine/time";
 import { useCountUp, useNowMinutes } from "../hooks";
-import { PRAYER_NAMES, skyColorAt, type SkyAnchors } from "../sky";
+import { PRAYER_NAMES, prayerAnchorLabel, skyColorAt, type SkyAnchors } from "../sky";
 import type { Commitment } from "../engine/types";
 import type { AppState } from "../store";
 
@@ -14,20 +14,6 @@ interface Props {
   onEditCommitment: (c: Commitment) => void;
   onAddInWindow: (start: number, end: number) => void;
   onOpenPlan: () => void;
-}
-
-function poeticWindowTitle(startMinute: number): string {
-  const h = Math.floor(startMinute / 60);
-  if (h < 5) return "Quiet of the night";
-  if (h < 8) return "A quiet morning";
-  if (h < 11) return "Morning space";
-  if (h < 13) return "A midday pause";
-  if (h < 16) return "Room to breathe";
-  if (h < 17) return "Afternoon pause";
-  if (h < 18) return "Late afternoon calm";
-  if (h < 20) return "Before nightfall";
-  if (h < 22) return "A moment of stillness";
-  return "Late night quiet";
 }
 
 export function Today({ state, anchors, onMakeMoreRoom, onEditCommitment, onAddInWindow, onOpenPlan }: Props) {
@@ -99,14 +85,16 @@ export function Today({ state, anchors, onMakeMoreRoom, onEditCommitment, onAddI
             <>
               <div className="readout-title">
                 {seg.kind === "free"
-                  ? poeticWindowTitle(seg.start)
+                  ? formatRange(seg.start, seg.end)
                   : seg.kind === "conflict"
                     ? `Overlap: ${seg.names.join(" & ")}`
                     : seg.names.join(" · ")}
               </div>
               <div className="readout-meta">
                 <span>
-                  {formatRange(seg.start, seg.end)} · {formatDuration(seg.duration)}
+                  {seg.kind === "free"
+                    ? `${prayerAnchorLabel(seg.start, seg.end, anchors)} · ${formatDuration(seg.duration)}`
+                    : `${formatRange(seg.start, seg.end)} · ${formatDuration(seg.duration)}`}
                 </span>
                 {selectedCommitment && (
                   <button
@@ -194,10 +182,10 @@ export function Today({ state, anchors, onMakeMoreRoom, onEditCommitment, onAddI
                     />
                     <span className="window-text">
                       <span className="editorial-window-head">
-                        <span className="editorial-window-title">{poeticWindowTitle(w.start)}</span>
+                        <span className="editorial-window-title">{formatRange(w.start, w.end)}</span>
                         {isLongest && <span className="window-tag">Longest</span>}
                       </span>
-                      <span className="editorial-window-time">{formatRange(w.start, w.end)}</span>
+                      <span className="editorial-window-time">{prayerAnchorLabel(w.start, w.end, anchors)}</span>
                     </span>
                     <span className="window-duration">{formatCompact(w.duration)}</span>
                   </button>

@@ -659,6 +659,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

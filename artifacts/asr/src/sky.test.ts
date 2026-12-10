@@ -7,6 +7,7 @@ import {
   anchorsFromPrayers,
   dayGradientAt,
   dayThemeVars,
+  prayerAnchorLabel,
   skyBackgroundVars,
   skyColorAt,
   skyGradientCss,
@@ -288,4 +289,18 @@ test("skyGradientStops and skyGradientCss produce valid midnight-wrapped gradien
   assert.ok(overnight.startsWith("linear-gradient(90deg, rgb("));
   assert.ok(overnight.includes(skyColorAt(hm(22))));
   assert.ok(overnight.includes(skyColorAt(hm(6))));
+});
+
+test("prayerAnchorLabel describes open windows relative to prayer anchors", () => {
+  const a = DEFAULT_ANCHORS; // Fajr 5:15, Dhuhr 12:45, Asr 16:30, Maghrib 18:15, Isha 20:15
+  assert.equal(prayerAnchorLabel(hm(5, 15), hm(8, 30), a), "After Fajr");
+  assert.equal(prayerAnchorLabel(hm(5, 30), hm(8, 30), a), "After Fajr");
+  assert.equal(prayerAnchorLabel(hm(12, 45), hm(14, 0), a), "After Dhuhr");
+  assert.equal(prayerAnchorLabel(hm(14, 0), hm(15, 30), a), "Between Dhuhr & Asr");
+  assert.equal(prayerAnchorLabel(hm(16, 0), hm(17, 0), a), "Around Asr");
+  assert.equal(prayerAnchorLabel(hm(17, 45), hm(18, 15), a), "Before Maghrib");
+  assert.equal(prayerAnchorLabel(hm(17, 45), hm(18, 30), a), "Around Maghrib");
+  assert.equal(prayerAnchorLabel(hm(19, 15), hm(20, 30), a), "Around Isha");
+  assert.equal(prayerAnchorLabel(hm(21, 45), hm(22, 30), a), "After Isha");
+  assert.equal(prayerAnchorLabel(hm(3, 30), hm(4, 30), a), "Before Fajr");
 });
