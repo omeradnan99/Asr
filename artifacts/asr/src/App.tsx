@@ -3,6 +3,8 @@ import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
 import { Refine } from "./screens/Refine";
 import { Atmosphere } from "./components/Atmosphere";
+import { AppNavigation } from "./components/AppNavigation";
+import { ControlIcon } from "./components/ControlIcon";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
@@ -14,10 +16,6 @@ import { useNowMinutes } from "./hooks";
 import { anchorsFor, skyBackgroundVars, skyPhase } from "./sky";
 
 type View = "today" | "plan" | "refine";
-const TABS: { id: "today" | "plan"; label: string }[] = [
-  { id: "today", label: "Today" },
-  { id: "plan", label: "Plan" },
-];
 
 function viewFromHash(): View {
   const h = window.location.hash.replace("#", "");
@@ -166,8 +164,12 @@ export default function App() {
             className="prefs-trigger"
             onClick={() => setPrefsOpen(true)}
             aria-label="Open preferences"
+            aria-haspopup="dialog"
+            aria-expanded={prefsOpen}
+            data-testid="button-preferences"
+            title="Preferences"
           >
-            Preferences
+            <ControlIcon name="sliders" />
           </button>
         </div>
       </header>
@@ -212,21 +214,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating optical-glass navigation capsule */}
-      <nav className="floating-nav" aria-label="Primary">
-        <div className="nav-capsule">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-current={activeTab === t.id ? "page" : undefined}
-              onClick={() => setView(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <AppNavigation current={activeTab} onNavigate={setView} />
 
       {sheet && (
         <CommitmentSheet

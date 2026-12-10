@@ -185,15 +185,28 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   color: var(--moonlight);
 }
 .prefs-trigger {
-  font-size: 13px;
-  color: var(--text-3);
-  padding: 6px 14px;
-  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  color: var(--text-2);
+  border-radius: 14px;
   transition: color 180ms ease, background 180ms ease;
 }
-.prefs-trigger:hover {
-  color: var(--moonlight);
-  background: rgba(184, 198, 227, 0.08);
+.prefs-trigger:hover, .prefs-trigger[aria-expanded="true"] {
+  color: var(--light);
+  background: rgba(238, 241, 248, 0.06);
+}
+.control-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.prefs-trigger .control-icon {
+  width: 20px;
+  height: 20px;
 }
 
 /* Main Stage */
@@ -219,7 +232,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   to { opacity: 1; }
 }
 
-/* Floating Optical-Glass Navigation Capsule */
+/* Borderless, icon-led navigation; visible labels keep the two destinations clear. */
 .floating-nav {
   position: fixed;
   left: 0;
@@ -230,33 +243,54 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   justify-content: center;
   pointer-events: none;
 }
-.nav-capsule {
+.nav-dock {
   pointer-events: auto;
   display: inline-flex;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 999px;
-  background: rgba(12, 18, 34, 0.66);
-  border: 1px solid var(--glass-border);
-  box-shadow:
-    inset 0 1px 0 var(--glass-specular),
-    0 12px 32px rgba(3, 5, 10, 0.55);
-  -webkit-backdrop-filter: blur(24px) saturate(1.2);
-  backdrop-filter: blur(24px) saturate(1.2);
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-4);
+  border-radius: 24px;
+  background: rgba(8, 13, 27, 0.88);
+  box-shadow: 0 10px 32px rgba(3, 5, 10, 0.3);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
-.nav-capsule button {
-  padding: 9px 22px;
-  border-radius: 999px;
-  font-size: 14px;
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-1);
+  min-width: 72px;
+  min-height: 64px;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 14px;
   color: var(--text-3);
-  transition: color 200ms ease, background 200ms ease, box-shadow 200ms ease;
+  transition: color 180ms ease;
 }
-.nav-capsule button:hover { color: var(--moonlight); }
-.nav-capsule button:active { transform: scale(0.96); }
-.nav-capsule button[aria-current="page"] {
-  color: var(--moonlight);
-  background: rgba(184, 198, 227, 0.14);
-  box-shadow: inset 0 1px 0 rgba(231, 234, 242, 0.24);
+.nav-glyph {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  border-radius: 12px;
+  transition: background 180ms ease, transform 180ms var(--ease-out);
+}
+.nav-label {
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+}
+.nav-item:hover, .nav-item[aria-current="page"] {
+  color: var(--light);
+}
+.nav-item[aria-current="page"] .nav-glyph {
+  background: rgba(227, 207, 164, 0.1);
+}
+.nav-item[aria-current="page"] .nav-label {
+  font-weight: 600;
+}
+.nav-item:active .nav-glyph {
+  transform: scale(0.94);
 }
 
 /* Optical Glass Primary & Ghost Buttons */
@@ -561,26 +595,54 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 }
 .quiz-topbar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--s-5);
 }
 .quiz-steps {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex: 1;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.quiz-step {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-1);
+  min-width: 54px;
+  min-height: 68px;
+  padding: var(--s-1) 0;
+  color: var(--text-3);
+  border-radius: 12px;
+  transition: color 180ms ease;
 }
-.quiz-step-dot {
-  width: 24px;
-  height: 2px;
-  border-radius: 999px;
-  background: rgba(184, 198, 227, 0.2);
-  transition: background 220ms ease, width 220ms ease;
+.quiz-step-glyph {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  border-radius: 14px;
+  transition: background 180ms ease, transform 180ms var(--ease-out);
 }
-.quiz-step-dot.done { background: rgba(200, 183, 154, 0.55); }
-.quiz-step-dot.active {
-  width: 40px;
-  background: var(--moonlight);
+.quiz-step-caption {
+  min-height: 16px;
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  letter-spacing: 0.02em;
+}
+.quiz-step.is-previous { color: var(--text-2); }
+.quiz-step:hover, .quiz-step.is-current { color: var(--light); }
+.quiz-step.is-current .quiz-step-glyph {
+  background: rgba(227, 207, 164, 0.09);
+}
+.quiz-step.is-current .quiz-step-caption { color: var(--sand-glow); }
+.quiz-step:active .quiz-step-glyph { transform: scale(0.94); }
+.quiz-skip {
+  min-height: 44px;
+  flex-shrink: 0;
 }
 .quiet-link {
   font-size: 13px;
@@ -1401,12 +1463,20 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   .ribbon-row { grid-template-columns: 54px 1fr auto; gap: var(--s-2); }
   .quiz-prayers { gap: var(--s-2); }
   .quiz-prayer-time { font-size: var(--fs-small); }
-  .nav-capsule button { padding: 9px 18px; }
   .refine-layout { justify-content: flex-start; }
   /* Chart labels are drawn in chart units, so they need a larger size on narrow screens */
   .timebar text { font-size: 30px; }
   .timepiece text { font-size: 11px; }
   .timepiece .prayer-marks text { font-size: 13px; }
+}
+
+@media (max-width: 540px) {
+  .quiz-topbar {
+    flex-wrap: wrap;
+    gap: var(--s-1);
+  }
+  .quiz-steps { flex-basis: 100%; }
+  .quiz-skip { margin-left: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

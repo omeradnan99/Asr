@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SetupSteps } from "./SetupSteps";
 import { PRAYER_DURATION } from "../engine/activities";
 import {
   CITIES,
@@ -29,11 +30,11 @@ interface Props {
 }
 
 const STEPS = [
-  { id: "location", label: "Location", title: "Where are you spending Ramadan?", sub: "Local prayer times, calculated privately on this device." },
-  { id: "morning", label: "Pre-dawn", title: "How does your morning begin?", sub: "Suhoor sits right before Fajr so your pre-dawn stays unhurried." },
-  { id: "midday", label: "Work & Midday", title: "What shapes the middle of your day?", sub: "Work pauses automatically for a midday nap." },
-  { id: "evening", label: "Afternoon & Iftar", title: "How do you move toward sunset?", sub: "Add an optional workout and choose how long you take for Iftar." },
-  { id: "night", label: "Night & Sleep", title: "How does your night close?", sub: "Set Taraweeh after Isha and the time you wind down for sleep." },
+  { id: "location", label: "Location", caption: "Location", icon: "location", title: "Where are you spending Ramadan?", sub: "Local prayer times, calculated privately on this device." },
+  { id: "morning", label: "Pre-dawn", caption: "Morning", icon: "sunrise", title: "How does your morning begin?", sub: "Suhoor sits right before Fajr so your pre-dawn stays unhurried." },
+  { id: "midday", label: "Work & Midday", caption: "Work", icon: "work", title: "What shapes the middle of your day?", sub: "Work pauses automatically for a midday nap." },
+  { id: "evening", label: "Afternoon & Iftar", caption: "Evening", icon: "sunset", title: "How do you move toward sunset?", sub: "Add an optional workout and choose how long you take for Iftar." },
+  { id: "night", label: "Night & Sleep", caption: "Night", icon: "bed", title: "How does your night close?", sub: "Set Taraweeh after Isha and the time you wind down for sleep." },
 ] as const;
 
 const FADE_OUT_MS = 180;
@@ -193,19 +194,8 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
   return (
     <div className={`screen quiz-screen ${exiting ? "quiz-exiting" : ""}`}>
       <div className="quiz-topbar">
-        <div className="quiz-steps" role="tablist" aria-label="Setup progress">
-          {STEPS.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              className={`quiz-step-dot ${i === step ? "active" : i < step ? "done" : ""}`}
-              onClick={() => goToStep(i)}
-              aria-label={`Step ${i + 1}: ${s.label}`}
-              aria-current={i === step ? "step" : undefined}
-            />
-          ))}
-        </div>
-        <button type="button" className="quiet-link" onClick={handleSkip}>
+        <SetupSteps steps={STEPS} current={step} onSelect={goToStep} />
+        <button type="button" className="quiet-link quiz-skip" onClick={handleSkip} data-testid="button-skip-setup">
           Skip to timeline
         </button>
       </div>
@@ -213,8 +203,8 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
       <div className="quiz-stage">
         <div className={`quiz-slide ${stepPhase === "out" ? "is-out" : "is-in"}`} key={curStep.id}>
           <div className="quiz-head">
-            <span className="quiz-eyebrow">
-              {step + 1} / {STEPS.length} · {curStep.label}
+            <span className="quiz-eyebrow" data-testid="text-setup-progress">
+              {step + 1} / {STEPS.length}
             </span>
             <h1 className="editorial-heading quiz-heading">{curStep.title}</h1>
             <p className="editorial-sub">{curStep.sub}</p>
