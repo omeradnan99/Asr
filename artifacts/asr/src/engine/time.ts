@@ -38,6 +38,16 @@ export function formatTime(minutes: number): string {
   return `${h}:${String(m).padStart(2, "0")} ${h24 < 12 ? "AM" : "PM"}`;
 }
 
+/** Compact margin time: "5:15", "12:45", or with AM/PM when requested ("12:00 AM", "12:45 PM"). */
+export function formatMarginTime(minutes: number, showMeridiem = false): string {
+  const t = mod(Math.round(minutes));
+  const h24 = Math.floor(t / 60);
+  const m = t % 60;
+  const h = h24 % 12 === 0 ? 12 : h24 % 12;
+  const clock = `${h}:${String(m).padStart(2, "0")}`;
+  return showMeridiem ? `${clock} ${h24 < 12 ? "AM" : "PM"}` : clock;
+}
+
 /** "5:30–6:15 AM" or "11:00 PM–1:00 AM" */
 export function formatRange(start: number, end: number): string {
   const s = formatTime(start);

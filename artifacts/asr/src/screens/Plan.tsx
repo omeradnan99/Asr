@@ -22,7 +22,7 @@ interface Props {
 
 export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
   const { commitments, settings, isExample } = state;
-  const [selectedGapStart, setSelectedGapStart] = useState<number | null>(null);
+  const [expandedStart, setExpandedStart] = useState<number | null>(null);
   const [showQuiz, setShowQuiz] = useState<boolean>(isExample);
 
   const timeline = useMemo(
@@ -45,27 +45,29 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
   }
 
   const handleAddInGap = (seg: Segment) => {
-    setSelectedGapStart(null);
+    setExpandedStart(null);
     onAddNew(seg.start, seg.end % 1440, "window");
   };
 
   return (
     <div className="screen plan-layout plan-fade-in">
       <div className="plan-header">
-        <div>
-          <h1 className="editorial-heading">Compose your day.</h1>
-          <p className="editorial-sub">
-            {settings.location
-              ? `${settings.location.label} · ${settings.juristicSchool === "hanafi" ? "Hanafi" : "Standard"} prayers`
-              : "A little more space for what matters."}
-          </p>
-        </div>
+        <span className="plan-meta">
+          {settings.location
+            ? `${settings.location.label} · ${settings.juristicSchool === "hanafi" ? "Hanafi" : "Standard"}`
+            : ""}
+        </span>
         <div className="plan-header-actions">
-          <button type="button" className="glass-ghost" onClick={() => setShowQuiz(true)}>
-            Guided setup
+          <button type="button" className="glass-ghost-sm" onClick={() => setShowQuiz(true)}>
+            Setup
           </button>
-          <button type="button" className="glass-primary" onClick={() => onAddNew()}>
-            + Add to my day
+          <button
+            type="button"
+            className="glass-btn-sm plan-add-btn"
+            aria-label="Add to my day"
+            onClick={() => onAddNew(undefined, undefined, "schedule")}
+          >
+            +
           </button>
         </div>
       </div>
@@ -74,10 +76,10 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
         <div className="quiet-alert" role="status">
           {timeline.conflicts.length > 0 && (
             <p>
-              Overlap between {timeline.conflicts.map((c) => `${c.a} and ${c.b}`).join("; ")}. Tap either commitment on the ribbon to adjust.
+              Overlap: {timeline.conflicts.map((c) => `${c.a} & ${c.b}`).join("; ")}. Tap a row to adjust.
             </p>
           )}
-          {!storageOk && <p>Local storage is unavailable. Changes will remain until you close this page.</p>}
+          {!storageOk && <p>Storage unavailable — changes will not be saved after closing.</p>}
         </div>
       )}
 
@@ -86,9 +88,9 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
           timeline={timeline}
           commitments={commitments}
           anchors={anchors}
-          selectedGapStart={selectedGapStart}
+          expandedStart={expandedStart}
+          onToggleExpand={(seg) => setExpandedStart(seg ? seg.start : null)}
           onEditCommitment={onEditCommitment}
-          onSelectGap={(seg) => setSelectedGapStart(seg ? seg.start : null)}
           onAddInGap={handleAddInGap}
         />
       </div>

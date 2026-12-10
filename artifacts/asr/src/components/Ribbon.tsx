@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { formatDuration, formatRange } from "../engine/time";
+import { formatCompact, formatDuration, formatMarginTime, formatRange } from "../engine/time";
 import type { Commitment, Segment, Timeline } from "../engine/types";
 import { PRAYER_NAMES, skyGradientCss, type SkyAnchors } from "../sky";
 
@@ -7,31 +7,24 @@ interface Props {
   timeline: Timeline;
   commitments: Commitment[];
   anchors: SkyAnchors;
-  selectedGapStart: number | null;
+  expandedStart: number | null;
+  onToggleExpand: (seg: Segment | null) => void;
   onEditCommitment: (c: Commitment) => void;
-  onSelectGap: (seg: Segment | null) => void;
   onAddInGap: (seg: Segment) => void;
 }
 
-const MARKERS = [
-  { minute: 0, label: "12 AM" },
-  { minute: 360, label: "6 AM" },
-  { minute: 720, label: "12 PM" },
-  { minute: 1080, label: "6 PM" },
-];
-
 /**
  * The Ribbon of Time: the day from midnight to midnight as one vertical strip of sky.
- * Each commitment carries the colour of its hours, prayers are thin bright marks and
- * open time is light. Proportional heights with accessible minimum tap targets.
+ * "The sky speaks, the words whisper." Each row shows its start time in the left margin,
+ * a name, and a right-aligned short duration. Tapping any row reveals its full detail in place.
  */
 export function Ribbon({
   timeline,
   commitments,
   anchors,
-  selectedGapStart,
+  expandedStart,
+  onToggleExpand,
   onEditCommitment,
-  onSelectGap,
   onAddInGap,
 }: Props) {
   // Build chronological 0..1440 segments so the vertical ribbon reads naturally from 12 AM down to 12 AM.
@@ -50,6 +43,8 @@ export function Ribbon({
     return out.sort((a, b) => a.start - b.start);
   }, [timeline.segments]);
 
+  const firstPmIdx = useMemo(() => ordered.findIndex((s) => s.start >= 720), [ordered]);
+
   const findCommitmentFor = (seg: Segment): Commitment | undefined =>
     commitments.find((c) => seg.names.includes(c.name));
 
@@ -59,14 +54,24 @@ export function Ribbon({
         const isFree = seg.kind === "free";
         const isConflict = seg.kind === "conflict";
         const commitment = !isFree ? findCommitmentFor(seg) : undefined;
-        const gapActive = isFree && selectedGapStart === seg.start;
         const isPrayer =
-          !isFree && !isConflict && seg.names.length === 1 && (PRAYER_NAMES as readonly string[]).includes(seg.names[0]);
-        const marker = MARKERS.find((m) => m.minute >= seg.start && m.minute < seg.end);
+          !isFree &&
+          !isConflict &&
+          seg.names.length === 1 &&
+          (PRAYER_NAMES as readonly string[]).includes(seg.names[0]);
+        const isFlexible = !isFree && !isConflict && !isPrayer && Boolean(commitment?.flexible);
+        const isExpanded = expandedStart === seg.start;
+        const showMeridiem = idx === 0 || idx === firstPmIdx;
 
         // Proportional visual height with a comfortable accessible minimum (42px)
         const flexWeight = Math.max(24, seg.duration);
-        const minHeight = Math.max(42, Math.min(118, Math.round(seg.duration * 0.42)));
+        const minHeight = Math.max(42, Math.min(112, Math.round(seg.duration * 0.38)));
+
+        const ariaLabel = isFree
+          ? `Open time, ${formatRange(seg.start, seg.end)}, ${formatDuration(seg.duration)}`
+          : isConflict
+            ? `Overlap: ${seg.names.join(" and ")}, ${formatRange(seg.start, seg.end)}, ${formatDuration(seg.duration)}`
+            : `${seg.names.join(" and ")}${isFlexible ? ", flexible" : ""}, ${formatRange(seg.start, seg.end)}, ${formatDuration(seg.duration)}`;
 
         return (
           <div
@@ -76,28 +81,15 @@ export function Ribbon({
             style={{ flexGrow: flexWeight, minHeight, "--i": idx } as React.CSSProperties}
           >
             <div className="ribbon-axis" aria-hidden="true">
-              {marker ? <span className="ribbon-mark">{marker.label}</span> : null}
+              <span className="ribbon-mark">{formatMarginTime(seg.start, showMeridiem)}</span>
             </div>
 
-            <button
-              type="button"
-              className={`ribbon-seg ${isFree ? "is-free" : "is-occupied"} ${isConflict ? "is-conflict" : ""} ${isPrayer ? "is-prayer" : ""} ${gapActive ? "is-selected" : ""}`}
-              onClick={() => {
-                if (isFree) {
-                  onSelectGap(gapActive ? null : seg);
-                } else if (commitment) {
-                  onSelectGap(null);
-                  onEditCommitment(commitment);
-                }
-              }}
-              aria-label={
-                isFree
-                  ? `Available space, ${formatRange(seg.start, seg.end)}, ${formatDuration(seg.duration)}`
-                  : `${seg.names.join(" and ")}, ${formatRange(seg.start, seg.end)}, ${formatDuration(seg.duration)}`
-              }
+            <div
+              className={`ribbon-seg ${isFree ? "is-free" : "is-occupied"} ${isConflict ? "is-conflict" : ""} ${isPrayer ? "is-prayer" : ""} ${isFlexible ? "is-flexible" : ""} ${isExpanded ? "is-expanded" : ""}`}
             >
               <span
                 className="ribbon-strip"
+                aria-hidden="true"
                 style={
                   !isFree && !isConflict && !isPrayer
                     ? { background: skyGradientCss(seg.start, seg.end, anchors) }
@@ -105,29 +97,53 @@ export function Ribbon({
                 }
               />
 
-              <span className="ribbon-info">
-                <span className="ribbon-title">
-                  {isFree ? "Available space" : isConflict ? seg.names.join(" · ") : seg.names[0]}
-                  {commitment?.flexible ? <span className="ribbon-flex">Flexible</span> : null}
-                  {isConflict ? <span className="ribbon-conflict-badge">Overlap</span> : null}
+              <button
+                type="button"
+                className="ribbon-main"
+                aria-expanded={isExpanded}
+                aria-label={ariaLabel}
+                onClick={() => onToggleExpand(isExpanded ? null : seg)}
+              >
+                <span className="ribbon-line">
+                  <span className="ribbon-title">
+                    {!isFree && (isConflict ? seg.names.join(" · ") : seg.names[0])}
+                    {isConflict && <span className="ribbon-conflict-badge">Overlap</span>}
+                  </span>
+                  {!isPrayer && (
+                    <span className="ribbon-dur">{formatCompact(seg.duration)}</span>
+                  )}
                 </span>
-                <span className="ribbon-time">
-                  {formatRange(seg.start, seg.end)} · {formatDuration(seg.duration)}
-                </span>
-              </span>
-            </button>
+              </button>
 
-            {gapActive && (
+              {isExpanded && !isFree && (
+                <div className="ribbon-detail">
+                  <span className="ribbon-detail-text">
+                    {formatRange(seg.start, seg.end)} · {formatDuration(seg.duration)}
+                  </span>
+                  {commitment && (
+                    <button
+                      type="button"
+                      className="inline-action ribbon-detail-action"
+                      onClick={() => {
+                        onToggleExpand(null);
+                        onEditCommitment(commitment);
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {isExpanded && isFree && (
               <div className="ribbon-gap-action">
                 <button
                   type="button"
                   className="glass-btn-sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAddInGap(seg);
-                  }}
+                  onClick={() => onAddInGap(seg)}
                 >
-                  + Add here
+                  + Add
                 </button>
               </div>
             )}

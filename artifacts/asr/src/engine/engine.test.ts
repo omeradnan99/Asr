@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildTimeline, conflictMinutes, freeWindows, sleepMinutes, withinPermittedRange } from "./schedule";
-import { formatCompact, formatDuration, formatRange, parseClock, spanMinutes, unionIntervals } from "./time";
+import { formatCompact, formatDuration, formatMarginTime, formatRange, parseClock, spanMinutes, unionIntervals } from "./time";
 import { refineSchedule } from "./optimizer";
 import { EXAMPLE_COMMITMENTS } from "./defaults";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./prayers";
@@ -31,6 +31,13 @@ test("clock parsing and formatting", () => {
   assert.equal(formatRange(hm(23), hm(1)), "11:00 PM–1:00 AM");
   assert.equal(formatDuration(90), "1 hour 30 minutes");
   assert.equal(formatCompact(225), "3h 45m");
+  assert.equal(formatMarginTime(0), "12:00");
+  assert.equal(formatMarginTime(0, true), "12:00 AM");
+  assert.equal(formatMarginTime(hm(12, 0)), "12:00");
+  assert.equal(formatMarginTime(hm(12, 0), true), "12:00 PM");
+  assert.equal(formatMarginTime(hm(5, 15)), "5:15");
+  assert.equal(formatMarginTime(hm(13, 5), true), "1:05 PM");
+  assert.equal(formatMarginTime(-15), "11:45");
 });
 
 test("overnight sleep wraps and is one free-time-safe block", () => {
