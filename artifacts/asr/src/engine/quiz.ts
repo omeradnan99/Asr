@@ -110,18 +110,20 @@ export function detectWorkOverlaps(
 
   const suhoorFajrStart =
     answers.suhoorDuration > 0 ? mod(prayers.Fajr - answers.suhoorDuration) : prayers.Fajr;
-  const suhoorFajrEnd = mod(prayers.Fajr + PRAYER_DURATION);
+  const suhoorFajrEnd = mod(prayers.Fajr + Math.max(1, PRAYER_DURATION));
   if (circularIntervalsOverlap(effectiveStart, effectiveEnd, suhoorFajrStart, suhoorFajrEnd)) {
     flags.push({
       kind: "suhoor_fajr",
       label: answers.suhoorDuration > 0 ? "Suhoor / Fajr" : "Fajr",
       windowStart: suhoorFajrStart,
-      windowEnd: suhoorFajrEnd,
+      windowEnd: answers.suhoorDuration > 0 ? prayers.Fajr : suhoorFajrEnd,
     });
   }
 
   const maghribIftarStart = prayers.Maghrib;
-  const maghribIftarEnd = mod(prayers.Maghrib + PRAYER_DURATION + answers.iftarDuration);
+  const maghribIftarEnd = mod(
+    prayers.Maghrib + (answers.iftarDuration > 0 ? PRAYER_DURATION + answers.iftarDuration : Math.max(1, PRAYER_DURATION)),
+  );
   if (
     circularIntervalsOverlap(effectiveStart, effectiveEnd, maghribIftarStart, maghribIftarEnd)
   ) {
@@ -197,7 +199,7 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     });
   }
 
-  // 3. Five fixed 15-minute prayers
+  // 3. Five prayer time markers (0 minutes by default; user can set a custom session duration)
   const prayerEntries: [keyof PrayerTimes, number][] = [
     ["Fajr", prayers.Fajr],
     ["Dhuhr", prayers.Dhuhr],
@@ -217,11 +219,14 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     });
   }
 
-  // 4. Work (pauses cleanly around Dhuhr, Asr, and Midday Nap; preserves Suhoor/Fajr & Iftar/Maghrib overlaps so they are flagged)
-  const workPauses: { start: number; end: number }[] = [
-    { start: prayers.Dhuhr, end: mod(prayers.Dhuhr + PRAYER_DURATION) },
-    { start: prayers.Asr, end: mod(prayers.Asr + PRAYER_DURATION) },
-  ];
+  // 4. Work (pauses cleanly around Midday Nap; preserves Suhoor/Fajr & Iftar/Maghrib overlaps so they are flagged)
+  const workPauses: { start: number; end: number }[] = [];
+  if (PRAYER_DURATION > 0) {
+    workPauses.push(
+      { start: prayers.Dhuhr, end: mod(prayers.Dhuhr + PRAYER_DURATION) },
+      { start: prayers.Asr, end: mod(prayers.Asr + PRAYER_DURATION) },
+    );
+  }
   if (answers.hasNap && answers.napDuration > 0) {
     workPauses.push({
       start: mod(answers.napStart),

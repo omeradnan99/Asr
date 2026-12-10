@@ -22,7 +22,7 @@ interface Props {
 
 export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
   const { commitments, settings, isExample } = state;
-  const [expandedStart, setExpandedStart] = useState<number | null>(null);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [showQuiz, setShowQuiz] = useState<boolean>(isExample);
 
   const timeline = useMemo(
@@ -45,7 +45,7 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
   }
 
   const handleAddInGap = (seg: Segment) => {
-    setExpandedStart(null);
+    setExpandedKey(null);
     onAddNew(seg.start, seg.end % 1440, "window");
   };
 
@@ -88,8 +88,8 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
           timeline={timeline}
           commitments={commitments}
           anchors={anchors}
-          expandedStart={expandedStart}
-          onToggleExpand={(seg) => setExpandedStart(seg ? seg.start : null)}
+          expandedKey={expandedKey}
+          onToggleExpand={setExpandedKey}
           onEditCommitment={onEditCommitment}
           onAddInGap={handleAddInGap}
         />

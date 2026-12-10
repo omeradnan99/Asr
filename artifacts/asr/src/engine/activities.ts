@@ -1,6 +1,6 @@
 import type { Category } from "./types";
 
-export const PRAYER_DURATION = 15;
+export const PRAYER_DURATION = 0;
 
 export type ScheduleActivityName =
   | "Sleep"

@@ -1,3 +1,4 @@
+import { isPrayerActivity } from "./engine/activities";
 import { DEFAULT_SETTINGS, EXAMPLE_COMMITMENTS } from "./engine/defaults";
 import type { QuizAnswers } from "./engine/quiz";
 import { isValidMinute } from "./engine/time";
@@ -35,7 +36,8 @@ function sanitizeCommitment(raw: unknown): Commitment | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== "string" || typeof r.name !== "string") return null;
   if (!CATEGORIES.includes(r.category as Category)) return null;
-  if (!isValidMinute(r.start) || !isValidMinute(r.end) || r.start === r.end) return null;
+  if (!isValidMinute(r.start) || !isValidMinute(r.end)) return null;
+  if (r.start === r.end && !isPrayerActivity(r.name)) return null;
   const flexible = r.flexible === true;
   const c: Commitment = {
     id: r.id,

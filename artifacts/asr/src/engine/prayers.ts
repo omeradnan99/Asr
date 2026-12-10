@@ -1,5 +1,5 @@
 import { PRAYER_DURATION } from "./activities";
-import { mod } from "./time";
+import { mod, spanMinutes } from "./time";
 import type { Commitment, JuristicSchool, PrayerMethod } from "./types";
 
 export interface PrayerTimes {
@@ -211,7 +211,7 @@ export function calculatePrayerTimes(input: PrayerCalcInput): PrayerTimes {
   };
 }
 
-/** Update the 5 prayer commitments to exact 15-minute windows matching the calculated prayer times. */
+/** Update the 5 prayer commitments to match calculated prayer times, preserving any custom duration the user set. */
 export function applyPrayerTimesToSchedule(
   commitments: Commitment[],
   times: PrayerTimes,
@@ -223,11 +223,12 @@ export function applyPrayerTimesToSchedule(
       const key = c.name as keyof PrayerTimes;
       seen.add(key);
       const start = times[key];
+      const existingDuration = spanMinutes(c.start, c.end);
       return {
         ...c,
         category: "masjid" as const,
         start,
-        end: mod(start + PRAYER_DURATION),
+        end: mod(start + existingDuration),
         flexible: false,
         earliest: undefined,
         latest: undefined,

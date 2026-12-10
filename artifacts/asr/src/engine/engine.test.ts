@@ -125,7 +125,7 @@ test("example schedule is clean and has a sensible total", () => {
   for (const name of prayers) {
     const p = EXAMPLE_COMMITMENTS.find((c) => c.name === name);
     assert.ok(p, `${name} is included`);
-    assert.equal(spanMinutes(p.start, p.end), 15, `${name} is a 15-minute window`);
+    assert.equal(spanMinutes(p.start, p.end), 0, `${name} defaults to a 0-minute marker`);
   }
 });
 
@@ -267,13 +267,19 @@ test("offline prayer calculator produces chronological times and Hanafi Asr/Dhuh
   // Hanafi Dhuhr carries the post-zenith precaution margin
   assert.ok(hanafi.Dhuhr >= standard.Dhuhr);
 
-  const updated = applyPrayerTimesToSchedule(EXAMPLE_COMMITMENTS, hanafi);
+  const withCustomAsr = EXAMPLE_COMMITMENTS.map((c) =>
+    c.name === "Asr" ? { ...c, end: c.start + 20 } : c,
+  );
+  const updated = applyPrayerTimesToSchedule(withCustomAsr, hanafi);
   const asr = updated.find((c) => c.name === "Asr")!;
   assert.equal(asr.start, hanafi.Asr);
-  assert.equal(spanMinutes(asr.start, asr.end), 15);
+  assert.equal(spanMinutes(asr.start, asr.end), 20);
+  const fajr = updated.find((c) => c.name === "Fajr")!;
+  assert.equal(fajr.start, hanafi.Fajr);
+  assert.equal(spanMinutes(fajr.start, fajr.end), 0);
 });
 
-test("guided questionnaire builds a conflict-free schedule with 15-minute prayers", () => {
+test("guided questionnaire builds a conflict-free schedule with 0-minute prayer markers", () => {
   const prayers = calculatePrayerTimes({
     lat: 41.8781,
     lng: -87.6298,
@@ -289,7 +295,7 @@ test("guided questionnaire builds a conflict-free schedule with 15-minute prayer
   for (const name of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const) {
     const p = schedule.find((c) => c.name === name);
     assert.ok(p, `${name} scheduled`);
-    assert.equal(spanMinutes(p.start, p.end), 15);
+    assert.equal(spanMinutes(p.start, p.end), 0);
   }
   assert.ok(timeline.meaningfulMinutes > 0);
 });

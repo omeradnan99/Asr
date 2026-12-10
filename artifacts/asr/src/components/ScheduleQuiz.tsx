@@ -29,9 +29,9 @@ interface Props {
 }
 
 const STEPS = [
-  { id: "location", label: "Location", title: "Where are you spending Ramadan?", sub: "Local 15-minute prayer windows, calculated privately on this device." },
+  { id: "location", label: "Location", title: "Where are you spending Ramadan?", sub: "Local prayer times, calculated privately on this device." },
   { id: "morning", label: "Pre-dawn", title: "How does your morning begin?", sub: "Suhoor sits right before Fajr so your pre-dawn stays unhurried." },
-  { id: "midday", label: "Work & Midday", title: "What shapes the middle of your day?", sub: "Work pauses automatically for Dhuhr, Asr, and a midday nap." },
+  { id: "midday", label: "Work & Midday", title: "What shapes the middle of your day?", sub: "Work pauses automatically for a midday nap." },
   { id: "evening", label: "Afternoon & Iftar", title: "How do you move toward sunset?", sub: "Add an optional workout and choose how long you take for Iftar." },
   { id: "night", label: "Night & Sleep", title: "How does your night close?", sub: "Set Taraweeh after Isha and the time you wind down for sleep." },
 ] as const;
@@ -273,7 +273,7 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
                   </div>
                 </div>
 
-                <div className="quiz-prayers" aria-label="Calculated 15-minute prayer windows">
+                <div className="quiz-prayers" aria-label="Calculated prayer times">
                   {(["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const).map((name) => (
                     <div key={name} className="quiz-prayer-item">
                       <span className="quiz-prayer-name">{name}</span>

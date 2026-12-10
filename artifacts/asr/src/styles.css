@@ -1259,6 +1259,11 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
+.prayer-dur-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
 
 .toggle-row {
   display: flex;

@@ -1,3 +1,4 @@
+import { isPrayerActivity } from "./activities";
 import {
   DAY,
   type Category,
@@ -34,10 +35,13 @@ export const KIND_LABEL: Record<SegmentKind, string> = {
 
 export function isValidCommitment(c: Commitment): boolean {
   if (!c.name.trim()) return false;
-  if (spanMinutes(c.start, c.end) === 0) return false;
+  if (!isValidMinute(c.start) || !isValidMinute(c.end)) return false;
+  const dur = spanMinutes(c.start, c.end);
+  if (dur === 0 && !isPrayerActivity(c.name)) return false;
   if (c.flexible) {
+    if (dur === 0) return false;
     if (!isValidMinute(c.earliest) || !isValidMinute(c.latest)) return false;
-    if (flexSpan(c) < spanMinutes(c.start, c.end)) return false;
+    if (flexSpan(c) < dur) return false;
   }
   return true;
 }

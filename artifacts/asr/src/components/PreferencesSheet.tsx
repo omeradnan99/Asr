@@ -174,7 +174,7 @@ export function PreferencesSheet({ settings, onSettings, onApplyPreset, onReset,
             </select>
 
             {calculatedPrayers && (
-              <div className="prayer-strip compact" aria-label="Active 15-minute prayer windows">
+              <div className="prayer-strip compact" aria-label="Active prayer times">
                 {(["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const).map((name) => (
                   <div key={name} className="prayer-chip">
                     <span className="prayer-chip-name">{name}</span>

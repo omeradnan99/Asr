@@ -63,7 +63,7 @@ export function CommitmentSheet({
 
   const initStart = initial?.start ?? defaultStart ?? initialDef.defaultStart;
   const initEnd = initialDef.isPrayer
-    ? mod(initStart + PRAYER_DURATION)
+    ? initial?.end ?? initStart
     : initial?.end ?? defaultEnd ?? mod(initStart + initialDef.defaultDuration);
 
   const [start, setStart] = useState(toClock(initStart));
@@ -89,7 +89,7 @@ export function CommitmentSheet({
 
   const s = parseClock(start);
   const rawE = parseClock(end);
-  const effectiveEnd = isPrayer ? (s !== null ? mod(s + PRAYER_DURATION) : null) : rawE;
+  const effectiveEnd = rawE;
   const duration = s !== null && effectiveEnd !== null ? spanMinutes(s, effectiveEnd) : 0;
 
   const salahBlockReason =
@@ -105,12 +105,13 @@ export function CommitmentSheet({
     if (def.isPrayer) {
       setFlexible(false);
       const curStart = s ?? def.defaultStart;
+      setStart(toClock(curStart));
       setEnd(toClock(mod(curStart + PRAYER_DURATION)));
     } else if (!isWindowMode && !initial && defaultStart === undefined) {
       // When adding fresh, suggest sensible default times for the chosen activity
       setStart(toClock(def.defaultStart));
       setEnd(toClock(mod(def.defaultStart + def.defaultDuration)));
-    } else if (!isWindowMode && s !== null && duration === PRAYER_DURATION) {
+    } else if (!isWindowMode && s !== null && duration === 0) {
       setEnd(toClock(mod(s + def.defaultDuration)));
     }
   };
@@ -119,7 +120,7 @@ export function CommitmentSheet({
     ev.preventDefault();
     if (s === null) return setError("Enter a valid start time.");
     if (effectiveEnd === null) return setError("Enter a valid end time.");
-    if (duration === 0) return setError("Start and end must be different times.");
+    if (!isPrayer && duration === 0) return setError("Start and end must be different times.");
     if (activityName === "Salah" && salahBlockReason !== null) {
       return setError(salahBlockMessage(salahBlockReason, anchors));
     }
@@ -174,7 +175,6 @@ export function CommitmentSheet({
                     onClick={() => selectActivity(a.name)}
                   >
                     <span>{a.name}</span>
-                    {a.isPrayer && <span className="prayer-tag">15m</span>}
                     {blocked && <span className="blocked-tag">Blocked</span>}
                   </button>
                 );
@@ -186,25 +186,63 @@ export function CommitmentSheet({
           </div>
 
           {isPrayer ? (
-            <div className="field">
-              <label htmlFor="c-start">Prayer time</label>
-              <input
-                id="c-start"
-                className="glass-input"
-                type="time"
-                value={start}
-                onChange={(x) => {
-                  setStart(x.target.value);
-                  const nextS = parseClock(x.target.value);
-                  if (nextS !== null) setEnd(toClock(mod(nextS + PRAYER_DURATION)));
-                }}
-              />
+            <>
+              <div className="two-col">
+                <div className="field">
+                  <label htmlFor="c-start">Start</label>
+                  <input
+                    id="c-start"
+                    className="glass-input"
+                    type="time"
+                    value={start}
+                    onChange={(x) => {
+                      const nextS = parseClock(x.target.value);
+                      setStart(x.target.value);
+                      if (nextS !== null && s !== null && effectiveEnd !== null) {
+                        setEnd(toClock(mod(nextS + spanMinutes(s, effectiveEnd))));
+                      }
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="c-end">End</label>
+                  <input
+                    id="c-end"
+                    className="glass-input"
+                    type="time"
+                    value={end}
+                    onChange={(x) => setEnd(x.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <span className="field-label">Duration</span>
+                <div className="prayer-dur-choices">
+                  {[0, 5, 10, 15, 20, 30].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`activity-pill ${duration === m ? "active" : ""}`}
+                      aria-pressed={duration === m}
+                      onClick={() => {
+                        if (s !== null) setEnd(toClock(mod(s + m)));
+                      }}
+                    >
+                      <span>{m === 0 ? "0 min" : `${m} min`}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {s !== null && effectiveEnd !== null && (
                 <p className="field-hint">
-                  15-minute prayer window · {formatRange(s, effectiveEnd)}
+                  {duration === 0
+                    ? "0 minutes · prayer time marker only (does not block open time)"
+                    : `${formatDuration(duration)} · ${formatRange(s, effectiveEnd)}`}
                 </p>
               )}
-            </div>
+            </>
           ) : (
             <>
               <div className="two-col">
