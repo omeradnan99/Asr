@@ -1,28 +1,27 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
-import { Perspective } from "./screens/Perspective";
 import { Refine } from "./screens/Refine";
 import { Atmosphere } from "./components/Atmosphere";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
 import type { QuizAnswers } from "./engine/quiz";
+import { mod, spanMinutes } from "./engine/time";
 import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
 import { useNowMinutes } from "./hooks";
 import { anchorsFor, skyBackgroundVars, skyPhase } from "./sky";
 
-type View = "today" | "plan" | "perspective" | "refine";
-const TABS: { id: "today" | "plan" | "perspective"; label: string }[] = [
+type View = "today" | "plan" | "refine";
+const TABS: { id: "today" | "plan"; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "plan", label: "Plan" },
-  { id: "perspective", label: "Perspective" },
 ];
 
 function viewFromHash(): View {
   const h = window.location.hash.replace("#", "");
-  return (["today", "plan", "perspective", "refine"] as View[]).includes(h as View) ? (h as View) : "today";
+  return (["today", "plan", "refine"] as View[]).includes(h as View) ? (h as View) : "today";
 }
 
 export default function App() {
@@ -42,6 +41,7 @@ export default function App() {
 
   const [sheet, setSheet] = useState<{
     initial: Commitment | null;
+    mode?: "schedule" | "window";
     defaultStart?: number;
     defaultEnd?: number;
   } | null>(null);
@@ -102,9 +102,44 @@ export default function App() {
       isExample: false,
     }));
 
-  const handleSaveCommitment = (c: Commitment) => {
-    const exists = state.commitments.some((x) => x.id === c.id);
-    const next = exists ? state.commitments.map((x) => (x.id === c.id ? c : x)) : [...state.commitments, c];
+  const handleSaveCommitment = (c: Commitment, options?: { commuteMinutes?: number | null }) => {
+    const prev = state.commitments.find((x) => x.id === c.id);
+    let next = prev ? state.commitments.map((x) => (x.id === c.id ? c : x)) : [...state.commitments, c];
+
+    if (c.name === "Work" && options && "commuteMinutes" in options) {
+      const toId = `commute-to-${c.id}`;
+      const fromId = `commute-from-${c.id}`;
+      const prevStart = prev?.start ?? c.start;
+      const prevEnd = prev?.end ?? c.end;
+      next = next.filter(
+        (x) =>
+          x.id !== toId &&
+          x.id !== fromId &&
+          !(x.name === "Commute" && (x.end === prevStart || x.start === prevEnd)),
+      );
+      if (options.commuteMinutes && options.commuteMinutes > 0) {
+        const m = options.commuteMinutes;
+        next.push(
+          {
+            id: toId,
+            name: "Commute",
+            category: "work",
+            start: mod(c.start - m),
+            end: c.start,
+            flexible: false,
+          },
+          {
+            id: fromId,
+            name: "Commute",
+            category: "work",
+            start: c.end,
+            end: mod(c.end + m),
+            flexible: false,
+          },
+        );
+      }
+    }
+
     update({ commitments: next });
     setSheet(null);
   };
@@ -144,7 +179,9 @@ export default function App() {
             anchors={anchors}
             onMakeMoreRoom={() => setView("refine")}
             onEditCommitment={(c) => setSheet({ initial: c })}
-            onAddInWindow={(start, end) => setSheet({ initial: null, defaultStart: start, defaultEnd: end % 1440 })}
+            onAddInWindow={(start, end) =>
+              setSheet({ initial: null, mode: "window", defaultStart: start, defaultEnd: end % 1440 })
+            }
             onOpenPlan={() => setView("plan")}
           />
         )}
@@ -154,7 +191,9 @@ export default function App() {
             state={state}
             anchors={anchors}
             storageOk={storageOk}
-            onAddNew={(defaultStart, defaultEnd) => setSheet({ initial: null, defaultStart, defaultEnd })}
+            onAddNew={(defaultStart, defaultEnd, mode) =>
+              setSheet({ initial: null, mode: mode ?? "schedule", defaultStart, defaultEnd })
+            }
             onEditCommitment={(c) => setSheet({ initial: c })}
             onCompleteQuiz={handleCompleteQuiz}
           />
@@ -171,8 +210,6 @@ export default function App() {
             }}
           />
         )}
-
-        {view === "perspective" && <Perspective state={state} anchors={anchors} />}
       </main>
 
       {/* Floating optical-glass navigation capsule */}
@@ -194,6 +231,20 @@ export default function App() {
       {sheet && (
         <CommitmentSheet
           initial={sheet.initial}
+          mode={sheet.mode}
+          anchors={anchors}
+          existingCommuteMinutes={
+            sheet.initial?.name === "Work"
+              ? (() => {
+                  const adj = state.commitments.find(
+                    (x) =>
+                      x.name === "Commute" &&
+                      (x.end === sheet.initial!.start || x.start === sheet.initial!.end),
+                  );
+                  return adj ? spanMinutes(adj.start, adj.end) : undefined;
+                })()
+              : undefined
+          }
           defaultStart={sheet.defaultStart}
           defaultEnd={sheet.defaultEnd}
           onSave={handleSaveCommitment}

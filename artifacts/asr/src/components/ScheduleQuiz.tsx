@@ -387,6 +387,42 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
                       </div>
                     </div>
 
+                    <div className="quiz-toggle-row">
+                      <div>
+                        <span className="quiz-label">Commute</span>
+                        <p className="quiz-toggle-sub">Add travel time before and after work</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label="Include commute"
+                        aria-checked={answers.hasCommute}
+                        className={`glass-switch ${answers.hasCommute ? "on" : ""}`}
+                        onClick={() => patchAnswers({ hasCommute: !answers.hasCommute })}
+                      >
+                        <span className="glass-switch-thumb" />
+                      </button>
+                    </div>
+
+                    {answers.hasCommute && (
+                      <div className="quiz-row">
+                        <span className="quiz-label">Commute each way</span>
+                        <div className="quiz-choices">
+                          {[15, 30, 45, 60].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              className={`quiz-choice ${answers.commuteMinutes === m ? "active" : ""}`}
+                              aria-pressed={answers.commuteMinutes === m}
+                              onClick={() => patchAnswers({ commuteMinutes: m })}
+                            >
+                              {m} min
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {workOverlaps.length > 0 && (
                       <div className="quiz-flags" role="status">
                         {workOverlaps.map((flag) => (

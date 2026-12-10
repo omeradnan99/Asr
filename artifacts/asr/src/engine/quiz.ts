@@ -26,6 +26,9 @@ export interface QuizAnswers {
   workStart: number;
   workEnd: number;
   workFlexible: boolean;
+  /** Optional commute before and after Work */
+  hasCommute: boolean;
+  commuteMinutes: number;
   /** Optional Midday Nap */
   hasNap: boolean;
   napStart: number;
@@ -60,6 +63,8 @@ export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
     workStart: 8 * 60 + 30,
     workEnd: 16 * 60 + 30,
     workFlexible: false,
+    hasCommute: false,
+    commuteMinutes: 30,
     hasNap: false,
     napStart,
     napDuration: 60,
@@ -88,20 +93,25 @@ function circularIntervalsOverlap(
   return false;
 }
 
-/** Flag if Work overlaps with Suhoor/Fajr or Iftar/Maghrib. */
+/** Flag if Work (including Commute, when enabled) overlaps with Suhoor/Fajr or Iftar/Maghrib. */
 export function detectWorkOverlaps(
   answers: QuizAnswers,
   prayers: PrayerTimes,
 ): WorkOverlapFlag[] {
-  if (!answers.hasWork || spanMinutes(answers.workStart, answers.workEnd) <= 0) {
+  const workSpan = spanMinutes(answers.workStart, answers.workEnd);
+  if (!answers.hasWork || workSpan <= 0) {
     return [];
   }
+  const commute = answers.hasCommute && answers.commuteMinutes > 0 ? answers.commuteMinutes : 0;
+  const useCommute = commute > 0 && workSpan + commute * 2 < 1440;
+  const effectiveStart = useCommute ? mod(answers.workStart - commute) : answers.workStart;
+  const effectiveEnd = useCommute ? mod(answers.workEnd + commute) : answers.workEnd;
   const flags: WorkOverlapFlag[] = [];
 
   const suhoorFajrStart =
     answers.suhoorDuration > 0 ? mod(prayers.Fajr - answers.suhoorDuration) : prayers.Fajr;
   const suhoorFajrEnd = mod(prayers.Fajr + PRAYER_DURATION);
-  if (circularIntervalsOverlap(answers.workStart, answers.workEnd, suhoorFajrStart, suhoorFajrEnd)) {
+  if (circularIntervalsOverlap(effectiveStart, effectiveEnd, suhoorFajrStart, suhoorFajrEnd)) {
     flags.push({
       kind: "suhoor_fajr",
       label: answers.suhoorDuration > 0 ? "Suhoor / Fajr" : "Fajr",
@@ -113,7 +123,7 @@ export function detectWorkOverlaps(
   const maghribIftarStart = prayers.Maghrib;
   const maghribIftarEnd = mod(prayers.Maghrib + PRAYER_DURATION + answers.iftarDuration);
   if (
-    circularIntervalsOverlap(answers.workStart, answers.workEnd, maghribIftarStart, maghribIftarEnd)
+    circularIntervalsOverlap(effectiveStart, effectiveEnd, maghribIftarStart, maghribIftarEnd)
   ) {
     flags.push({
       kind: "iftar_maghrib",
@@ -220,6 +230,17 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
   }
 
   if (answers.hasWork && spanMinutes(answers.workStart, answers.workEnd) > 0) {
+    if (answers.hasCommute && answers.commuteMinutes > 0) {
+      list.push({
+        id: "q-commute-to",
+        name: "Commute",
+        category: "work",
+        start: mod(answers.workStart - answers.commuteMinutes),
+        end: mod(answers.workStart),
+        flexible: false,
+      });
+    }
+
     const workPieces = splitAroundPauses(answers.workStart, answers.workEnd, workPauses);
     workPieces.forEach((piece, idx) => {
       const flex = answers.workFlexible && workPieces.length === 1;
@@ -235,6 +256,17 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
           : {}),
       });
     });
+
+    if (answers.hasCommute && answers.commuteMinutes > 0) {
+      list.push({
+        id: "q-commute-from",
+        name: "Commute",
+        category: "work",
+        start: mod(answers.workEnd),
+        end: mod(answers.workEnd + answers.commuteMinutes),
+        flexible: false,
+      });
+    }
   }
 
   // 5. Midday Nap (optional, flexible by default)

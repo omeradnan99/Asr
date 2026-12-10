@@ -76,6 +76,7 @@ function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
   const bedtime = isValidMinute(r.bedtime) ? r.bedtime : null;
   const workStart = isValidMinute(r.workStart) ? r.workStart : null;
   const workEnd = isValidMinute(r.workEnd) ? r.workEnd : null;
+  const commuteMinutes = num(r.commuteMinutes, 5, 180) ?? 30;
   const napStart = isValidMinute(r.napStart) ? r.napStart : null;
   const napDuration = num(r.napDuration, 0, 240);
   const workoutStart = isValidMinute(r.workoutStart) ? r.workoutStart : null;
@@ -105,6 +106,8 @@ function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
     workStart,
     workEnd,
     workFlexible: r.workFlexible === true,
+    hasCommute: r.hasCommute === true,
+    commuteMinutes,
     hasNap: r.hasNap === true,
     napStart,
     napDuration,

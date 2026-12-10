@@ -11,7 +11,7 @@ interface Props {
   state: AppState;
   anchors: SkyAnchors;
   storageOk: boolean;
-  onAddNew: (defaultStart?: number, defaultEnd?: number) => void;
+  onAddNew: (defaultStart?: number, defaultEnd?: number, mode?: "schedule" | "window") => void;
   onEditCommitment: (c: Commitment) => void;
   onCompleteQuiz: (
     commitments: Commitment[],
@@ -46,7 +46,7 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
 
   const handleAddInGap = (seg: Segment) => {
     setSelectedGapStart(null);
-    onAddNew(seg.start, seg.end % 1440);
+    onAddNew(seg.start, seg.end % 1440, "window");
   };
 
   return (

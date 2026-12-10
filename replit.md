@@ -17,7 +17,7 @@ React 19 + TypeScript + Vite, hand-written CSS, native SVG charts, localStorage,
 
 - `artifacts/asr/src/engine/` — pure functions: `time.ts` (intervals, formatting), `schedule.ts` (timeline, windows, conflicts), `optimizer.ts` (bounded 15-minute coordinate search), `defaults.ts` (editable example schedule)
 - `artifacts/asr/src/store.ts` — localStorage load/save/reset with sanitising
-- `artifacts/asr/src/screens/` — Today, Plan, Perspective, Refine, Privacy
+- `artifacts/asr/src/screens/` — Today, Plan, Refine
 - `artifacts/asr/src/sky.ts` — the sky colour system (see below)
 - `artifacts/asr/src/components/Radial.tsx` — the signature 24-hour dial; `Atmosphere.tsx` — the background sky
 - `artifacts/asr/src/styles.css` — design tokens (text, type and spacing scales, glass, sky) and all screen styles
@@ -25,7 +25,7 @@ React 19 + TypeScript + Vite, hand-written CSS, native SVG charts, localStorage,
 
 ## Design: "The sky keeps the time"
 
-- One 24-hour sky palette (night indigo, first light before Fajr, pale day haze, amber at Maghrib, back to night) is the colour system for everything. `skyColorAt(minute, anchors)` in `src/sky.ts` is the single source; the dial, the Plan ribbon, the Make more room bars and the Perspective chart all ask it for colours. Do not hard-code per-category colours.
+- One 24-hour sky palette (night indigo, first light before Fajr, pale day haze, amber at Maghrib, back to night) is the colour system for everything. `skyColorAt(minute, anchors)` in `src/sky.ts` is the single source; the dial, the Plan ribbon and the Make more room bars all ask it for colours. Do not hard-code per-category colours.
 - The palette turns at the five prayer times ("anchors"): calculated times when a location is set, otherwise the prayer times in the schedule, otherwise fixed clock hours.
 - Commitments are painted in the colour of their hours; free time is always warm white light; overlaps are hatched.
 - The background (`Atmosphere.tsx`) is static layers (stars, moon glow, horizon light, dunes, grain). `App.tsx` re-tints it through the `--sky-*` CSS variables from `skyBackgroundVars`. It always stays dark; the sky colour is only an undertone, so text contrast holds at every hour. There is no light theme.
@@ -36,7 +36,6 @@ React 19 + TypeScript + Vite, hand-written CSS, native SVG charts, localStorage,
 
 - The day is a recurring 1,440-minute model; overnight commitments are split at midnight and overlaps are unioned so nothing is double counted.
 - Flexible commitments carry an earliest start and latest finish; the optimizer never leaves that range, never changes durations and never lowers total sleep. If planned sleep is under target it declines to optimize.
-- Perspective reflections use the public-domain Pickthall translation (1930), bundled locally in `src/reflections.ts`.
 
 ## Gotchas
 

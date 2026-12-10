@@ -5,6 +5,7 @@ import { formatCompact, formatDuration, formatRange, parseClock, spanMinutes, un
 import { refineSchedule } from "./optimizer";
 import { EXAMPLE_COMMITMENTS } from "./defaults";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./prayers";
+import { getSalahBlockReason, isWindowTask, WINDOW_TASKS } from "./activities";
 import { buildScheduleFromQuiz, defaultQuizAnswers, detectWorkOverlaps } from "./quiz";
 import { defaultState, loadState, resetState, saveState, STORAGE_KEY, parseState, type StorageLike } from "../store";
 import type { Commitment } from "./types";
@@ -360,9 +361,75 @@ test("guided setup answers round-trip through local persistence", () => {
     date: new Date(2026, 2, 15),
     tzOffsetHours: -5,
   });
-  const quizAnswers = { ...defaultQuizAnswers(prayers), hasNap: true, napDuration: 45 };
+  const quizAnswers = { ...defaultQuizAnswers(prayers), hasNap: true, napDuration: 45, hasCommute: true, commuteMinutes: 30 };
   const saved = { ...defaultState(), isExample: false, quizAnswers };
   assert.equal(saveState(storage, saved), true);
   const loaded = loadState(storage);
   assert.deepEqual(loaded.quizAnswers, quizAnswers);
+});
+
+test("work commute toggle adds before/after commute blocks and flags commute overlaps", () => {
+  const prayers = calculatePrayerTimes({
+    lat: 41.8781,
+    lng: -87.6298,
+    method: "ISNA",
+    school: "standard",
+    date: new Date(2026, 2, 15),
+    tzOffsetHours: -5,
+  });
+  const base = defaultQuizAnswers(prayers);
+  const withoutCommute = buildScheduleFromQuiz({ ...base, hasCommute: false }, prayers);
+  assert.equal(withoutCommute.filter((c) => c.name === "Commute").length, 0);
+
+  const withCommute = buildScheduleFromQuiz(
+    { ...base, hasWork: true, workStart: hm(9), workEnd: hm(17), hasCommute: true, commuteMinutes: 30 },
+    prayers,
+  );
+  const commutes = withCommute.filter((c) => c.name === "Commute");
+  assert.equal(commutes.length, 2);
+  assert.equal(commutes[0].start, hm(8, 30));
+  assert.equal(commutes[0].end, hm(9, 0));
+  assert.equal(commutes[1].start, hm(17, 0));
+  assert.equal(commutes[1].end, hm(17, 30));
+
+  // Work ends 15 min before Maghrib, so a 30-min commute home overlaps Maghrib/Iftar
+  const flags = detectWorkOverlaps(
+    {
+      ...base,
+      hasWork: true,
+      workStart: hm(10),
+      workEnd: prayers.Maghrib - 15,
+      hasCommute: true,
+      commuteMinutes: 30,
+    },
+    prayers,
+  );
+  assert.deepEqual(flags.map((f) => f.kind), ["iftar_maghrib"]);
+});
+
+test("window tasks are Dhikr, Salah, Quran and Salah is blocked 30 min before Dhuhr and between Dhuhr and Asr", () => {
+  assert.deepEqual(WINDOW_TASKS.map((t) => t.name), ["Dhikr", "Salah", "Quran"]);
+  assert.equal(isWindowTask("Dhikr"), true);
+  assert.equal(isWindowTask("Salah"), true);
+  assert.equal(isWindowTask("Quran"), true);
+  assert.equal(isWindowTask("Asr"), false);
+
+  const prayers = { dhuhr: hm(12, 45), asr: hm(16, 30) };
+
+  // 10 PM window: allowed
+  assert.equal(getSalahBlockReason(hm(22, 0), hm(22, 30), prayers), null);
+  // Overnight window: allowed
+  assert.equal(getSalahBlockReason(hm(23, 0), hm(1, 0), prayers), null);
+  // Ends exactly 30 min before Dhuhr (12:15): allowed
+  assert.equal(getSalahBlockReason(hm(11, 45), hm(12, 15), prayers), null);
+  // Within 30 min before Dhuhr: blocked
+  assert.equal(getSalahBlockReason(hm(12, 15), hm(12, 45), prayers), "before_dhuhr");
+  assert.equal(getSalahBlockReason(hm(12, 0), hm(12, 20), prayers), "before_dhuhr");
+  // Between Dhuhr and Asr: blocked
+  assert.equal(getSalahBlockReason(hm(13, 0), hm(13, 30), prayers), "between_dhuhr_and_asr");
+  assert.equal(getSalahBlockReason(hm(16, 0), hm(16, 30), prayers), "between_dhuhr_and_asr");
+  // Spans both 30 min before Dhuhr and between Dhuhr and Asr: blocked (both)
+  assert.equal(getSalahBlockReason(hm(12, 0), hm(13, 30), prayers), "both");
+  // Starts at Asr: allowed
+  assert.equal(getSalahBlockReason(hm(16, 30), hm(17, 0), prayers), null);
 });

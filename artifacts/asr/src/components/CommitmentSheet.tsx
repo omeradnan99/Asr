@@ -1,14 +1,27 @@
 import { useEffect, useState } from "react";
-import { ACTIVITIES, PRAYER_DURATION, getActivityDef, type ActivityName } from "../engine/activities";
+import {
+  ACTIVITIES,
+  PRAYER_DURATION,
+  WINDOW_TASKS,
+  getActivityDef,
+  getSalahBlockReason,
+  isWindowTask,
+  type ActivityName,
+  type SalahBlockReason,
+} from "../engine/activities";
 import { flexSpan, withinPermittedRange } from "../engine/schedule";
 import { formatDuration, formatRange, mod, parseClock, spanMinutes, toClock } from "../engine/time";
 import type { Commitment } from "../engine/types";
+import type { SkyAnchors } from "../sky";
 
 interface Props {
   initial: Commitment | null;
+  mode?: "schedule" | "window";
+  anchors: SkyAnchors;
+  existingCommuteMinutes?: number;
   defaultStart?: number;
   defaultEnd?: number;
-  onSave: (c: Commitment) => void;
+  onSave: (c: Commitment, options?: { commuteMinutes?: number | null }) => void;
   onRemove?: (id: string) => void;
   onCancel: () => void;
 }
@@ -18,8 +31,34 @@ const newId = () =>
     ? crypto.randomUUID()
     : `c-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onRemove, onCancel }: Props) {
-  const initialDef = initial ? getActivityDef(initial.name) : ACTIVITIES[3]; // default Work when adding
+function salahBlockMessage(reason: SalahBlockReason, anchors: SkyAnchors): string {
+  if (reason === "before_dhuhr") {
+    return `Salah is blocked 30 min before Dhuhr (${formatRange(mod(anchors.dhuhr - 30), anchors.dhuhr)}).`;
+  }
+  if (reason === "between_dhuhr_and_asr") {
+    return `Salah is blocked between Dhuhr and Asr (${formatRange(anchors.dhuhr, anchors.asr)}).`;
+  }
+  return `Salah is blocked 30 min before Dhuhr and between Dhuhr and Asr (${formatRange(mod(anchors.dhuhr - 30), anchors.asr)}).`;
+}
+
+export function CommitmentSheet({
+  initial,
+  mode,
+  anchors,
+  existingCommuteMinutes,
+  defaultStart,
+  defaultEnd,
+  onSave,
+  onRemove,
+  onCancel,
+}: Props) {
+  const isWindowMode = mode === "window" || (initial !== null && isWindowTask(initial.name));
+  const choices = isWindowMode ? WINDOW_TASKS : ACTIVITIES;
+  const initialDef = initial
+    ? getActivityDef(initial.name)
+    : isWindowMode
+      ? WINDOW_TASKS[0] // Dhikr
+      : ACTIVITIES[3]; // Work
   const [activityName, setActivityName] = useState<ActivityName>(initialDef.name);
 
   const initStart = initial?.start ?? defaultStart ?? initialDef.defaultStart;
@@ -32,6 +71,8 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
   const [flexible, setFlexible] = useState(initialDef.isPrayer ? false : (initial?.flexible ?? false));
   const [earliest, setEarliest] = useState(toClock(initial?.earliest ?? mod(initStart - 60)));
   const [latest, setLatest] = useState(toClock(initial?.latest ?? mod(initEnd + 60)));
+  const [hasCommute, setHasCommute] = useState(Boolean(existingCommuteMinutes && existingCommuteMinutes > 0));
+  const [commuteMinutes, setCommuteMinutes] = useState(existingCommuteMinutes && existingCommuteMinutes > 0 ? existingCommuteMinutes : 30);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -44,13 +85,20 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
 
   const activeDef = getActivityDef(activityName);
   const isPrayer = activeDef.isPrayer;
+  const isWork = !isWindowMode && activeDef.name === "Work";
 
   const s = parseClock(start);
   const rawE = parseClock(end);
   const effectiveEnd = isPrayer ? (s !== null ? mod(s + PRAYER_DURATION) : null) : rawE;
   const duration = s !== null && effectiveEnd !== null ? spanMinutes(s, effectiveEnd) : 0;
 
+  const salahBlockReason =
+    isWindowMode && s !== null && effectiveEnd !== null && duration > 0
+      ? getSalahBlockReason(s, effectiveEnd, anchors)
+      : null;
+
   const selectActivity = (name: ActivityName) => {
+    if (name === "Salah" && salahBlockReason !== null) return;
     const def = getActivityDef(name);
     setActivityName(name);
     setError("");
@@ -58,11 +106,11 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
       setFlexible(false);
       const curStart = s ?? def.defaultStart;
       setEnd(toClock(mod(curStart + PRAYER_DURATION)));
-    } else if (!initial && defaultStart === undefined) {
+    } else if (!isWindowMode && !initial && defaultStart === undefined) {
       // When adding fresh, suggest sensible default times for the chosen activity
       setStart(toClock(def.defaultStart));
       setEnd(toClock(mod(def.defaultStart + def.defaultDuration)));
-    } else if (s !== null && duration === PRAYER_DURATION) {
+    } else if (!isWindowMode && s !== null && duration === PRAYER_DURATION) {
       setEnd(toClock(mod(s + def.defaultDuration)));
     }
   };
@@ -72,6 +120,9 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
     if (s === null) return setError("Enter a valid start time.");
     if (effectiveEnd === null) return setError("Enter a valid end time.");
     if (duration === 0) return setError("Start and end must be different times.");
+    if (activityName === "Salah" && salahBlockReason !== null) {
+      return setError(salahBlockMessage(salahBlockReason, anchors));
+    }
 
     const commitment: Commitment = {
       id: initial?.id ?? newId(),
@@ -92,7 +143,7 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
       if (!withinPermittedRange(commitment)) return setError("Start and end must sit within the permitted range.");
     }
 
-    onSave(commitment);
+    onSave(commitment, isWork ? { commuteMinutes: hasCommute ? commuteMinutes : null } : undefined);
   }
 
   return (
@@ -100,30 +151,38 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
       <div className="glass-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <div className="sheet-handle" aria-hidden="true" />
         <div className="sheet-header">
-          <h2 id="sheet-title" className="sheet-title">{initial ? "Edit session" : "Add to my day"}</h2>
+          <h2 id="sheet-title" className="sheet-title">
+            {isWindowMode ? (initial ? "Edit task" : "Plan this window") : initial ? "Edit session" : "Add to my day"}
+          </h2>
           <button type="button" className="sheet-close" onClick={onCancel} aria-label="Close">×</button>
         </div>
 
         <form className="sheet-form" onSubmit={handleSubmit} noValidate>
           <div className="field">
-            <span className="field-label">Activity</span>
-            <div className="activity-grid" role="radiogroup" aria-label="Choose activity">
-              {ACTIVITIES.map((a) => {
+            <span className="field-label">{isWindowMode ? "Task" : "Activity"}</span>
+            <div className="activity-grid" role="radiogroup" aria-label={isWindowMode ? "Choose task" : "Choose activity"}>
+              {choices.map((a) => {
                 const active = activityName === a.name;
+                const blocked = a.name === "Salah" && salahBlockReason !== null;
                 return (
                   <button
                     key={a.name}
                     type="button"
-                    className={`activity-pill ${active ? "active" : ""}`}
+                    className={`activity-pill ${active ? "active" : ""} ${blocked ? "is-blocked" : ""}`}
                     aria-pressed={active}
+                    disabled={blocked}
                     onClick={() => selectActivity(a.name)}
                   >
                     <span>{a.name}</span>
                     {a.isPrayer && <span className="prayer-tag">15m</span>}
+                    {blocked && <span className="blocked-tag">Blocked</span>}
                   </button>
                 );
               })}
             </div>
+            {salahBlockReason !== null && (
+              <p className="field-hint">{salahBlockMessage(salahBlockReason, anchors)}</p>
+            )}
           </div>
 
           {isPrayer ? (
@@ -163,6 +222,46 @@ export function CommitmentSheet({ initial, defaultStart, defaultEnd, onSave, onR
                 <p className="field-hint">
                   {formatDuration(duration)}{s !== null && effectiveEnd !== null && effectiveEnd < s ? " · continues past midnight" : ""}
                 </p>
+              )}
+
+              {isWork && (
+                <>
+                  <div className="toggle-row">
+                    <div>
+                      <div className="toggle-title">Commute</div>
+                      <div className="toggle-sub">Add travel time before and after work.</div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Include commute"
+                      aria-checked={hasCommute}
+                      className={`glass-switch ${hasCommute ? "on" : ""}`}
+                      onClick={() => setHasCommute((v) => !v)}
+                    >
+                      <span className="glass-switch-thumb" />
+                    </button>
+                  </div>
+
+                  {hasCommute && (
+                    <div className="field">
+                      <span className="field-label">Each way</span>
+                      <div className="commute-choices">
+                        {[15, 30, 45, 60].map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            className={`activity-pill ${commuteMinutes === m ? "active" : ""}`}
+                            aria-pressed={commuteMinutes === m}
+                            onClick={() => setCommuteMinutes(m)}
+                          >
+                            <span>{m} min</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="toggle-row">

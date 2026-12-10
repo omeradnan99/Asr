@@ -223,24 +223,6 @@ export function PreferencesSheet({ settings, onSettings, onApplyPreset, onReset,
             </div>
           </div>
 
-          {/* Ramadan duration */}
-          <div className="pref-section">
-            <span className="pref-label">Ramadan length</span>
-            <div className="seg-group-row">
-              {([29, 30] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={`seg-btn ${settings.ramadanDays === d ? "active" : ""}`}
-                  aria-pressed={settings.ramadanDays === d}
-                  onClick={() => onSettings({ ramadanDays: d })}
-                >
-                  {d} days
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Quick-start presets */}
           <div className="pref-section">
             <span className="pref-label">Starting schedules</span>
