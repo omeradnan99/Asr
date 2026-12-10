@@ -73,12 +73,13 @@ function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
   const r = raw as Record<string, unknown>;
   const num = (v: unknown, min: number, max: number) =>
     typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? Math.round(v) : null;
+  const prayerDuration = num(r.prayerDuration, 0, 120) ?? 15;
   const suhoorDuration = num(r.suhoorDuration, 0, 180);
   const wakeUp = isValidMinute(r.wakeUp) ? r.wakeUp : null;
   const bedtime = isValidMinute(r.bedtime) ? r.bedtime : null;
   const workStart = isValidMinute(r.workStart) ? r.workStart : null;
   const workEnd = isValidMinute(r.workEnd) ? r.workEnd : null;
-  const commuteMinutes = num(r.commuteMinutes, 5, 180) ?? 30;
+  const commuteMinutes = num(r.commuteMinutes, 0, 180) ?? 0;
   const napStart = isValidMinute(r.napStart) ? r.napStart : null;
   const napDuration = num(r.napDuration, 0, 240);
   const workoutStart = isValidMinute(r.workoutStart) ? r.workoutStart : null;
@@ -101,6 +102,7 @@ function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
     return undefined;
   }
   return {
+    prayerDuration,
     suhoorDuration,
     wakeUp,
     bedtime,

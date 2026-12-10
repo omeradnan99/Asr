@@ -7,6 +7,7 @@ import { AppNavigation } from "./components/AppNavigation";
 import { ControlIcon } from "./components/ControlIcon";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
+import { ScheduleQuiz } from "./components/ScheduleQuiz";
 import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
 import type { QuizAnswers } from "./engine/quiz";
 import { mod, spanMinutes } from "./engine/time";
@@ -27,6 +28,9 @@ export default function App() {
   const [state, setState] = useState<AppState>(() => loadState(storage));
   const [storageOk, setStorageOk] = useState(true);
   const [view, setViewState] = useState<View>(viewFromHash);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    () => state.isExample && !window.location.hash,
+  );
   const now = useNowMinutes();
   const anchors = useMemo(
     () => anchorsFor(state.settings, state.commitments),
@@ -164,7 +168,14 @@ export default function App() {
 
       <header className="topbar">
         <div className="topbar-inner">
-          <button type="button" className="brand-btn" onClick={() => setView("today")}>
+          <button
+            type="button"
+            className="brand-btn"
+            onClick={() => {
+              setShowOnboarding(false);
+              setView("today");
+            }}
+          >
             <span className="brand-mark">Asr</span>
           </button>
 
@@ -184,46 +195,65 @@ export default function App() {
       </header>
 
       <main className="app" id="main">
-        {view === "today" && (
-          <Today
-            state={state}
-            anchors={anchors}
-            onMakeMoreRoom={() => setView("refine")}
-            onEditCommitment={(c) => setSheet({ initial: c })}
-            onAddInWindow={(start, end) =>
-              setSheet({ initial: null, mode: "window", defaultStart: start, defaultEnd: end % 1440 })
-            }
-            onOpenPlan={() => setView("plan")}
-          />
-        )}
-
-        {view === "plan" && (
-          <Plan
-            state={state}
-            anchors={anchors}
-            storageOk={storageOk}
-            onAddNew={(defaultStart, defaultEnd, mode) =>
-              setSheet({ initial: null, mode: mode ?? "schedule", defaultStart, defaultEnd })
-            }
-            onEditCommitment={(c) => setSheet({ initial: c })}
-            onCompleteQuiz={handleCompleteQuiz}
-          />
-        )}
-
-        {view === "refine" && (
-          <Refine
-            state={state}
-            anchors={anchors}
-            onClose={() => setView("today")}
-            onAccept={(proposed: Commitment[]) => {
-              update({ commitments: proposed });
+        {showOnboarding ? (
+          <ScheduleQuiz
+            settings={state.settings}
+            initialAnswers={state.quizAnswers}
+            skipLabel="Skip for now"
+            onComplete={(commitments, settingsPatch, quizAnswers) => {
+              handleCompleteQuiz(commitments, settingsPatch, quizAnswers);
+              setShowOnboarding(false);
+              setView("today");
+            }}
+            onSkip={() => {
+              setShowOnboarding(false);
               setView("today");
             }}
           />
+        ) : (
+          <>
+            {view === "today" && (
+              <Today
+                state={state}
+                anchors={anchors}
+                onMakeMoreRoom={() => setView("refine")}
+                onEditCommitment={(c) => setSheet({ initial: c })}
+                onAddInWindow={(start, end) =>
+                  setSheet({ initial: null, mode: "window", defaultStart: start, defaultEnd: end % 1440 })
+                }
+                onOpenPlan={() => setView("plan")}
+              />
+            )}
+
+            {view === "plan" && (
+              <Plan
+                state={state}
+                anchors={anchors}
+                storageOk={storageOk}
+                onAddNew={(defaultStart, defaultEnd, mode) =>
+                  setSheet({ initial: null, mode: mode ?? "schedule", defaultStart, defaultEnd })
+                }
+                onEditCommitment={(c) => setSheet({ initial: c })}
+                onCompleteQuiz={handleCompleteQuiz}
+              />
+            )}
+
+            {view === "refine" && (
+              <Refine
+                state={state}
+                anchors={anchors}
+                onClose={() => setView("today")}
+                onAccept={(proposed: Commitment[]) => {
+                  update({ commitments: proposed });
+                  setView("today");
+                }}
+              />
+            )}
+          </>
         )}
       </main>
 
-      <AppNavigation current={activeTab} onNavigate={setView} />
+      {!showOnboarding && <AppNavigation current={activeTab} onNavigate={setView} />}
 
       {sheet && (
         <CommitmentSheet

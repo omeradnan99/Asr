@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SetupSteps } from "./SetupSteps";
-import { PRAYER_DURATION } from "../engine/activities";
 import {
   CITIES,
   calculatePrayerTimes,
@@ -21,6 +20,7 @@ import type { Commitment, JuristicSchool, PrayerMethod, Settings, UserLocation }
 interface Props {
   settings: Settings;
   initialAnswers?: QuizAnswers;
+  skipLabel?: string;
   onComplete: (
     commitments: Commitment[],
     settingsPatch: Partial<Settings>,
@@ -40,7 +40,7 @@ const STEPS = [
 const FADE_OUT_MS = 180;
 const EXIT_FADE_MS = 260;
 
-export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: Props) {
+export function ScheduleQuiz({ settings, initialAnswers, skipLabel = "Skip to timeline", onComplete, onSkip }: Props) {
   const [step, setStep] = useState(0);
   const [stepPhase, setStepPhase] = useState<"in" | "out">("in");
   const [exiting, setExiting] = useState(false);
@@ -119,8 +119,8 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
         setAnswers((cur) => ({
           ...cur,
           wakeUp: mod(nextPrayers.Fajr - cur.suhoorDuration),
-          napStart: mod(nextPrayers.Dhuhr + PRAYER_DURATION + 45),
-          workoutStart: mod(nextPrayers.Asr + PRAYER_DURATION + 15),
+          napStart: mod(nextPrayers.Dhuhr + cur.prayerDuration + 45),
+          workoutStart: mod(nextPrayers.Asr + cur.prayerDuration + 15),
         }));
         setGeoStatus(`Located near ${label}`);
         setGeoLoading(false);
@@ -149,8 +149,8 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
     setAnswers((cur) => ({
       ...cur,
       wakeUp: mod(nextPrayers.Fajr - cur.suhoorDuration),
-      napStart: mod(nextPrayers.Dhuhr + PRAYER_DURATION + 45),
-      workoutStart: mod(nextPrayers.Asr + PRAYER_DURATION + 15),
+      napStart: mod(nextPrayers.Dhuhr + cur.prayerDuration + 45),
+      workoutStart: mod(nextPrayers.Asr + cur.prayerDuration + 15),
     }));
   };
 
@@ -196,7 +196,7 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
       <div className="quiz-topbar">
         <SetupSteps steps={STEPS} current={step} onSelect={goToStep} />
         <button type="button" className="quiet-link quiz-skip" onClick={handleSkip} data-testid="button-skip-setup">
-          Skip to timeline
+          {skipLabel}
         </button>
       </div>
 
@@ -260,6 +260,23 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
                     >
                       Hanafi
                     </button>
+                  </div>
+                </div>
+
+                <div className="quiz-row">
+                  <span className="quiz-label">Time per prayer</span>
+                  <div className="quiz-choices">
+                    {[10, 15, 20, 30].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`quiz-choice ${answers.prayerDuration === m ? "active" : ""}`}
+                        aria-pressed={answers.prayerDuration === m}
+                        onClick={() => patchAnswers({ prayerDuration: m })}
+                      >
+                        {m} min
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -377,41 +394,42 @@ export function ScheduleQuiz({ settings, initialAnswers, onComplete, onSkip }: P
                       </div>
                     </div>
 
-                    <div className="quiz-toggle-row">
-                      <div>
-                        <span className="quiz-label">Commute</span>
-                        <p className="quiz-toggle-sub">Add travel time before and after work</p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label="Include commute"
-                        aria-checked={answers.hasCommute}
-                        className={`glass-switch ${answers.hasCommute ? "on" : ""}`}
-                        onClick={() => patchAnswers({ hasCommute: !answers.hasCommute })}
-                      >
-                        <span className="glass-switch-thumb" />
-                      </button>
-                    </div>
-
-                    {answers.hasCommute && (
-                      <div className="quiz-row">
-                        <span className="quiz-label">Commute each way</span>
-                        <div className="quiz-choices">
-                          {[15, 30, 45, 60].map((m) => (
+                    <div className="quiz-row">
+                      <span className="quiz-label">Commute each way</span>
+                      <div className="quiz-choices">
+                        {(
+                          [
+                            { label: "Work from home", minutes: 0 },
+                            { label: "15 min", minutes: 15 },
+                            { label: "30 min", minutes: 30 },
+                            { label: "1 hr", minutes: 60 },
+                            { label: "1.5 hrs", minutes: 90 },
+                          ] as const
+                        ).map((opt) => {
+                          const selected =
+                            opt.minutes === 0
+                              ? !answers.hasCommute
+                              : answers.hasCommute && answers.commuteMinutes === opt.minutes;
+                          return (
                             <button
-                              key={m}
+                              key={opt.minutes}
                               type="button"
-                              className={`quiz-choice ${answers.commuteMinutes === m ? "active" : ""}`}
-                              aria-pressed={answers.commuteMinutes === m}
-                              onClick={() => patchAnswers({ commuteMinutes: m })}
+                              className={`quiz-choice ${selected ? "active" : ""}`}
+                              aria-pressed={selected}
+                              onClick={() =>
+                                patchAnswers(
+                                  opt.minutes === 0
+                                    ? { hasCommute: false, commuteMinutes: 0 }
+                                    : { hasCommute: true, commuteMinutes: opt.minutes },
+                                )
+                              }
                             >
-                              {m} min
+                              {opt.label}
                             </button>
-                          ))}
-                        </div>
+                          );
+                        })}
                       </div>
-                    )}
+                    </div>
 
                     {workOverlaps.length > 0 && (
                       <div className="quiz-flags" role="status">

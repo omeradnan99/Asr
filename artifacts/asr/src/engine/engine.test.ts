@@ -279,7 +279,7 @@ test("offline prayer calculator produces chronological times and Hanafi Asr/Dhuh
   assert.equal(spanMinutes(fajr.start, fajr.end), 0);
 });
 
-test("guided questionnaire builds a conflict-free schedule with 0-minute prayer markers", () => {
+test("guided questionnaire builds a conflict-free schedule with chosen prayer duration", () => {
   const prayers = calculatePrayerTimes({
     lat: 41.8781,
     lng: -87.6298,
@@ -289,15 +289,24 @@ test("guided questionnaire builds a conflict-free schedule with 0-minute prayer 
     tzOffsetHours: -5,
   });
   const answers = defaultQuizAnswers(prayers);
+  assert.equal(answers.prayerDuration, 15);
   const schedule = buildScheduleFromQuiz(answers, prayers);
   const timeline = buildTimeline(schedule, 15);
   assert.equal(timeline.conflicts.length, 0);
   for (const name of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const) {
     const p = schedule.find((c) => c.name === name);
     assert.ok(p, `${name} scheduled`);
-    assert.equal(spanMinutes(p.start, p.end), 0);
+    assert.equal(spanMinutes(p.start, p.end), 15);
   }
   assert.ok(timeline.meaningfulMinutes > 0);
+
+  // Custom 30-minute prayer duration applies to all five prayers and shifts Iftar/Taraweeh cleanly
+  const longer = buildScheduleFromQuiz({ ...answers, prayerDuration: 30 }, prayers);
+  for (const name of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const) {
+    const p = longer.find((c) => c.name === name)!;
+    assert.equal(spanMinutes(p.start, p.end), 30);
+  }
+  assert.equal(buildTimeline(longer, 15).conflicts.length, 0);
 });
 
 test("work pauses cleanly around Midday Nap with zero conflict", () => {
@@ -404,6 +413,17 @@ test("work commute toggle adds before/after commute blocks and flags commute ove
   assert.equal(commutes[0].end, hm(9, 0));
   assert.equal(commutes[1].start, hm(17, 0));
   assert.equal(commutes[1].end, hm(17, 30));
+
+  const withLongCommute = buildScheduleFromQuiz(
+    { ...base, hasWork: true, workStart: hm(9), workEnd: hm(16), hasCommute: true, commuteMinutes: 90 },
+    prayers,
+  );
+  const longCommutes = withLongCommute.filter((c) => c.name === "Commute");
+  assert.equal(longCommutes.length, 2);
+  assert.equal(longCommutes[0].start, hm(7, 30));
+  assert.equal(longCommutes[0].end, hm(9, 0));
+  assert.equal(longCommutes[1].start, hm(16, 0));
+  assert.equal(longCommutes[1].end, hm(17, 30));
 
   // Work ends 15 min before Maghrib, so a 30-min commute home overlaps Maghrib/Iftar
   const flags = detectWorkOverlaps(

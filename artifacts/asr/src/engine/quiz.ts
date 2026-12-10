@@ -15,6 +15,8 @@ function splitCircular(start: number, end: number): [number, number][] {
 }
 
 export interface QuizAnswers {
+  /** Minutes spent on each of the five daily prayers (e.g. 10, 15, 20, 30). */
+  prayerDuration: number;
   /** Minutes before Fajr that Suhoor starts (e.g. 45). Set 0 to skip Suhoor. */
   suhoorDuration: number;
   /** Wake up time in minutes after midnight (defaults to Suhoor start). */
@@ -51,11 +53,13 @@ export interface WorkOverlapFlag {
 }
 
 export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
+  const prayerDuration = 15;
   const suhoorDuration = 45;
   const wakeUp = mod(prayers.Fajr - suhoorDuration);
-  const napStart = mod(prayers.Dhuhr + PRAYER_DURATION + 45);
-  const workoutStart = mod(prayers.Asr + PRAYER_DURATION + 15);
+  const napStart = mod(prayers.Dhuhr + prayerDuration + 45);
+  const workoutStart = mod(prayers.Asr + prayerDuration + 15);
   return {
+    prayerDuration,
     suhoorDuration,
     wakeUp,
     bedtime: 22 * 60 + 30,
@@ -64,7 +68,7 @@ export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
     workEnd: 16 * 60 + 30,
     workFlexible: false,
     hasCommute: false,
-    commuteMinutes: 30,
+    commuteMinutes: 0,
     hasNap: false,
     napStart,
     napDuration: 60,
@@ -108,21 +112,22 @@ export function detectWorkOverlaps(
   const effectiveEnd = useCommute ? mod(answers.workEnd + commute) : answers.workEnd;
   const flags: WorkOverlapFlag[] = [];
 
+  const prayerDur = answers.prayerDuration ?? PRAYER_DURATION;
   const suhoorFajrStart =
     answers.suhoorDuration > 0 ? mod(prayers.Fajr - answers.suhoorDuration) : prayers.Fajr;
-  const suhoorFajrEnd = mod(prayers.Fajr + Math.max(1, PRAYER_DURATION));
+  const suhoorFajrEnd = mod(prayers.Fajr + Math.max(1, prayerDur));
   if (circularIntervalsOverlap(effectiveStart, effectiveEnd, suhoorFajrStart, suhoorFajrEnd)) {
     flags.push({
       kind: "suhoor_fajr",
       label: answers.suhoorDuration > 0 ? "Suhoor / Fajr" : "Fajr",
       windowStart: suhoorFajrStart,
-      windowEnd: answers.suhoorDuration > 0 ? prayers.Fajr : suhoorFajrEnd,
+      windowEnd: answers.suhoorDuration > 0 ? mod(prayers.Fajr + prayerDur) : suhoorFajrEnd,
     });
   }
 
   const maghribIftarStart = prayers.Maghrib;
   const maghribIftarEnd = mod(
-    prayers.Maghrib + (answers.iftarDuration > 0 ? PRAYER_DURATION + answers.iftarDuration : Math.max(1, PRAYER_DURATION)),
+    prayers.Maghrib + (answers.iftarDuration > 0 ? prayerDur + answers.iftarDuration : Math.max(1, prayerDur)),
   );
   if (
     circularIntervalsOverlap(effectiveStart, effectiveEnd, maghribIftarStart, maghribIftarEnd)
@@ -199,7 +204,8 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     });
   }
 
-  // 3. Five prayer time markers (0 minutes by default; user can set a custom session duration)
+  // 3. Five daily prayers using the user's chosen duration
+  const prayerDur = answers.prayerDuration ?? PRAYER_DURATION;
   const prayerEntries: [keyof PrayerTimes, number][] = [
     ["Fajr", prayers.Fajr],
     ["Dhuhr", prayers.Dhuhr],
@@ -208,7 +214,7 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     ["Isha", prayers.Isha],
   ];
   for (const [name, start] of prayerEntries) {
-    const end = mod(start + PRAYER_DURATION);
+    const end = mod(start + prayerDur);
     list.push({
       id: `q-${name.toLowerCase()}`,
       name,
@@ -219,12 +225,12 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
     });
   }
 
-  // 4. Work (pauses cleanly around Midday Nap; preserves Suhoor/Fajr & Iftar/Maghrib overlaps so they are flagged)
+  // 4. Work (pauses cleanly around Dhuhr, Asr, and Midday Nap; preserves Suhoor/Fajr & Iftar/Maghrib overlaps so they are flagged)
   const workPauses: { start: number; end: number }[] = [];
-  if (PRAYER_DURATION > 0) {
+  if (prayerDur > 0) {
     workPauses.push(
-      { start: prayers.Dhuhr, end: mod(prayers.Dhuhr + PRAYER_DURATION) },
-      { start: prayers.Asr, end: mod(prayers.Asr + PRAYER_DURATION) },
+      { start: prayers.Dhuhr, end: mod(prayers.Dhuhr + prayerDur) },
+      { start: prayers.Asr, end: mod(prayers.Asr + prayerDur) },
     );
   }
   if (answers.hasNap && answers.napDuration > 0) {
@@ -308,7 +314,7 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
 
   // 7. Iftar (anchored right after Maghrib)
   if (answers.iftarDuration > 0) {
-    const start = mod(prayers.Maghrib + PRAYER_DURATION);
+    const start = mod(prayers.Maghrib + prayerDur);
     list.push({
       id: "q-iftar",
       name: "Iftar",
@@ -321,7 +327,7 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
 
   // 8. Taraweeh (optional, anchored right after Isha)
   if (answers.taraweehDuration > 0) {
-    const start = mod(prayers.Isha + PRAYER_DURATION);
+    const start = mod(prayers.Isha + prayerDur);
     list.push({
       id: "q-taraweeh",
       name: "Taraweeh",
