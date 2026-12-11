@@ -16,6 +16,7 @@ import {
 import { buildTimeline } from "../engine/schedule";
 import { formatCompact, formatTime, mod, parseClock, toClock } from "../engine/time";
 import type { Commitment, JuristicSchool, PrayerMethod, Settings, UserLocation } from "../engine/types";
+import { anchorsFromPrayers, skyColorAt } from "../sky";
 
 interface Props {
   settings: Settings;
@@ -162,6 +163,34 @@ export function ScheduleQuiz({ settings, initialAnswers, skipLabel = "Skip to ti
     () => buildTimeline(previewCommitments, settings.minWindowMinutes),
     [previewCommitments, settings.minWindowMinutes],
   );
+  const previewAnchors = useMemo(() => anchorsFromPrayers(prayers), [prayers]);
+
+  const liveBarPieces = useMemo(() => {
+    const out: { key: string; start: number; width: number; isFree: boolean; color: string }[] = [];
+    for (const s of previewTimeline.segments) {
+      const st = mod(s.start);
+      const span = s.duration;
+      const chunks: [number, number][] =
+        st + span <= 1440
+          ? [[st, st + span]]
+          : [
+              [st, 1440],
+              [0, st + span - 1440],
+            ];
+      chunks.forEach(([a, b], idx) => {
+        const w = b - a;
+        if (w <= 0) return;
+        out.push({
+          key: `${s.kind}-${s.start}-${idx}`,
+          start: a,
+          width: w,
+          isFree: s.kind === "free",
+          color: skyColorAt((a + b) / 2, previewAnchors),
+        });
+      });
+    }
+    return out;
+  }, [previewTimeline.segments, previewAnchors]);
 
   const curStep = STEPS[step];
 
@@ -195,16 +224,13 @@ export function ScheduleQuiz({ settings, initialAnswers, skipLabel = "Skip to ti
     <div className={`screen quiz-screen ${exiting ? "quiz-exiting" : ""}`}>
       <div className="quiz-topbar">
         <SetupSteps steps={STEPS} current={step} onSelect={goToStep} />
-        <button type="button" className="quiet-link quiz-skip" onClick={handleSkip} data-testid="button-skip-setup">
-          {skipLabel}
-        </button>
       </div>
 
       <div className="quiz-stage">
         <div className={`quiz-slide ${stepPhase === "out" ? "is-out" : "is-in"}`} key={curStep.id}>
           <div className="quiz-head">
             <span className="quiz-eyebrow" data-testid="text-setup-progress">
-              {step + 1} / {STEPS.length}
+              Step {step + 1} of {STEPS.length}
             </span>
             <h1 className="editorial-heading quiz-heading">{curStep.title}</h1>
             <p className="editorial-sub">{curStep.sub}</p>
@@ -620,10 +646,42 @@ export function ScheduleQuiz({ settings, initialAnswers, skipLabel = "Skip to ti
           </div>
         </div>
 
+        <div className="quiz-live-preview" aria-live="polite">
+          <div className="quiz-live-head">
+            <span className="quiz-label">Your day so far</span>
+            <span className="quiz-live-stats">
+              <strong>{formatCompact(previewTimeline.meaningfulMinutes)}</strong> open ·{" "}
+              {formatCompact(previewTimeline.sleepMinutes)} sleep
+            </span>
+          </div>
+          <svg
+            className="quiz-live-bar"
+            viewBox="0 0 1440 16"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label={`Live preview: ${formatCompact(previewTimeline.meaningfulMinutes)} open time and ${formatCompact(previewTimeline.sleepMinutes)} sleep.`}
+          >
+            <rect x="0" y="2" width="1440" height="12" rx="6" fill="var(--bar-rail-fill)" />
+            {liveBarPieces.map((p) => (
+              <rect
+                key={p.key}
+                x={p.start + 1.5}
+                y={p.isFree ? 1.5 : 3.5}
+                width={Math.max(2, p.width - 3)}
+                height={p.isFree ? 13 : 9}
+                rx="4"
+                fill={p.isFree ? "var(--dial-free-end)" : p.color}
+                stroke={p.isFree ? "var(--dial-free-outline)" : "none"}
+                strokeWidth={p.isFree ? 2 : 0}
+              />
+            ))}
+          </svg>
+        </div>
+
         <div className="quiz-footer">
           {step > 0 ? (
             <button type="button" className="quiz-nav-link" onClick={() => goToStep(step - 1)}>
-              Back
+              ← Back
             </button>
           ) : (
             <span />
@@ -639,6 +697,12 @@ export function ScheduleQuiz({ settings, initialAnswers, skipLabel = "Skip to ti
             </button>
           )}
         </div>
+      </div>
+
+      <div className="quiz-skip-row">
+        <button type="button" className="quiet-link quiz-skip" onClick={handleSkip} data-testid="button-skip-setup">
+          {skipLabel}
+        </button>
       </div>
     </div>
   );
