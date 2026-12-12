@@ -27,7 +27,7 @@ React 19 + TypeScript + Vite, hand-written CSS, native SVG charts, localStorage,
 
 - **App shell & background:** One fixed charcoal gradient across all views, independent of time and device theme. Keep the questionnaire borderless with short questions, essential field labels and contextual warnings only.
 - **Typography & surfaces:** Clean sans-serif hierarchy (`--sans`) with tight-tracked bold headings and numerals, tracked uppercase section eyebrows, matte outlined panels with hairline row dividers, and high-contrast matte buttons.
-- **Time visualizations:** One prayer-anchored 24-hour palette (`skyColorAt(minute, anchors)` in `src/sky.ts`) colors commitments on the 24-hour dial, the Plan ribbon, the Make more room bars, and Today's open-window dots. Do not hard-code per-category colors.
+- **Time visualizations:** One prayer-anchored 24-hour palette (`skyColorAt(minute, anchors)` in `src/sky.ts`) colors commitments on the 24-hour dial, the Plan ribbon and the Make more room bars. Do not hard-code per-category colors.
 - The prayer-anchored palette turns at the five prayer times ("anchors"): calculated times when a location is set, otherwise the prayer times in the schedule, otherwise fixed clock hours.
 - Plan timeline rows follow a one-line convention: compact start time in the left margin (AM/PM only at day start and noon), activity name (none for gaps), right-aligned short duration (omitted for zero-minute prayers), dashed strip edge for flexible items, and tap-to-expand in place for full range/duration and Edit.
 - The dial and totals render immediately. Interaction motion is CSS and is switched off under `prefers-reduced-motion`.

@@ -3,12 +3,7 @@ import { Radial, segmentLabel, type PrayerMark } from "../components/Radial";
 import { buildTimeline } from "../engine/schedule";
 import { formatCompact, formatDuration, formatRange } from "../engine/time";
 import { useNowMinutes } from "../hooks";
-import {
-  PRAYER_NAMES,
-  prayerAnchorLabel,
-  skyColorAt,
-  type SkyAnchors,
-} from "../sky";
+import { PRAYER_NAMES, prayerAnchorLabel, type SkyAnchors } from "../sky";
 import type { Commitment } from "../engine/types";
 import type { AppState } from "../store";
 
@@ -81,15 +76,6 @@ export function Today({
   return (
     <div className="screen today-layout">
       <div className="today-centerpiece">
-        {isExample && (
-          <p className="quiet-note">
-            Example day ·{" "}
-            <button type="button" className="inline-action" onClick={onSetup}>
-              Make it yours
-            </button>
-          </p>
-        )}
-
         <Radial
           timeline={timeline}
           selected={safeSelected}
@@ -187,77 +173,73 @@ export function Today({
           </div>
         )}
 
-        <section className="windows-panel" aria-label="Available windows today">
-          <div className="windows-panel-head">
-            <h1 className="panel-eyebrow">Open windows</h1>
-            <span className="panel-pill">{meaningful.length}</span>
+        <section aria-label="Available windows today">
+          <div className="plan-header">
+            <div>
+              <h1 className="editorial-heading">Open times</h1>
+              {isExample && <span className="plan-meta">Example day</span>}
+            </div>
+            <button type="button" className="glass-ghost-sm" onClick={onSetup}>
+              Setup
+            </button>
           </div>
-          {meaningful.length === 0 ? (
-            <p className="editorial-empty">
-              No uninterrupted openings of{" "}
-              {formatDuration(settings.minWindowMinutes)} or more today.{" "}
-              <button className="inline-action" onClick={onOpenPlan}>
-                Review plan
-              </button>
-            </p>
-          ) : (
-            <div className="windows-editorial">
-              {meaningful.map((w) => {
-                const isSelected =
-                  seg?.kind === "free" && seg.start === w.start;
-                const isLongest = w.duration === timeline.longestMinutes;
-                const midpoint = w.start + w.duration / 2;
-                return (
-                  <div className="window-row" key={w.start}>
-                    <button
-                      data-testid={`button-window-${w.start}`}
-                      type="button"
-                      className={`editorial-window ${isLongest ? "is-longest" : ""} ${isSelected ? "is-selected" : ""}`}
-                      aria-pressed={isSelected}
-                      onClick={() => selectWindow(w.start)}
-                    >
-                      <span
-                        className="window-dot"
-                        style={{
-                          backgroundColor: skyColorAt(midpoint, anchors),
-                        }}
-                        aria-hidden="true"
-                      />
-                      <span className="window-text">
-                        <span className="editorial-window-head">
-                          <span className="editorial-window-title">
-                            {w.duration === 1440
-                              ? "All day"
-                              : formatRange(w.start, w.end)}
-                          </span>
+          <div className="windows-panel">
+            {meaningful.length === 0 ? (
+              <p className="editorial-empty">
+                No uninterrupted openings of{" "}
+                {formatDuration(settings.minWindowMinutes)} or more today.{" "}
+                <button className="inline-action" onClick={onOpenPlan}>
+                  Review plan
+                </button>
+              </p>
+            ) : (
+              <div className="windows-editorial">
+                {meaningful.map((w) => {
+                  const isSelected =
+                    seg?.kind === "free" && seg.start === w.start;
+                  const isLongest = w.duration === timeline.longestMinutes;
+
+                  return (
+                    <div className="window-row" key={w.start}>
+                      <button
+                        data-testid={`button-window-${w.start}`}
+                        type="button"
+                        className={`editorial-window ${isLongest ? "is-longest" : ""} ${isSelected ? "is-selected" : ""}`}
+                        aria-pressed={isSelected}
+                        onClick={() => selectWindow(w.start)}
+                      >
+                        <span className="editorial-window-title">
+                          {w.duration === 1440
+                            ? "All day"
+                            : formatRange(w.start, w.end)}
                         </span>
                         <span className="editorial-window-time">
                           {prayerAnchorLabel(w.start, w.end, anchors)}
                         </span>
-                      </span>
-                      <span className="window-duration">
-                        {formatCompact(w.duration)}
-                        {isLongest && meaningful.length > 1 && (
-                          <span className="window-tag">Longest</span>
-                        )}
-                      </span>
-                    </button>
-                    {isSelected && selected?.fromRow && (
-                      <button
-                        type="button"
-                        ref={reveal}
-                        className="inline-action window-add"
-                        data-testid={`add-window-${w.start}`}
-                        onClick={() => add(w.start, w.end)}
-                      >
-                        + Add here
+                        <span className="window-duration">
+                          {formatCompact(w.duration)}
+                          {isLongest && meaningful.length > 1 && (
+                            <span className="window-tag">Longest</span>
+                          )}
+                        </span>
                       </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                      {isSelected && selected?.fromRow && (
+                        <button
+                          type="button"
+                          ref={reveal}
+                          className="inline-action window-add"
+                          data-testid={`add-window-${w.start}`}
+                          onClick={() => add(w.start, w.end)}
+                        >
+                          + Add here
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </section>
 
         <div className="today-cta">
