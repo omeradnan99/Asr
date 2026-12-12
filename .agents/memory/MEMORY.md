@@ -1,2 +1,2 @@
-- [Verifying Asr visuals](visual-verification.md) — screenshots land mid-animation and on UTC night; how to check final state, plus the design brief limits.
+- [Verifying Asr visuals](visual-verification.md) — the preview clock and design brief limits.
 - [Reference theme and daily gradient](reference-theme.md) — Calibrate typography and controls, with vanilla-to-charcoal days replacing the always-dark sky.

@@ -30,7 +30,13 @@ export const DEFAULT_ANCHORS: SkyAnchors = {
 };
 
 export function anchorsFromPrayers(p: PrayerTimes): SkyAnchors {
-  return { fajr: p.Fajr, dhuhr: p.Dhuhr, asr: p.Asr, maghrib: p.Maghrib, isha: p.Isha };
+  return {
+    fajr: p.Fajr,
+    dhuhr: p.Dhuhr,
+    asr: p.Asr,
+    maghrib: p.Maghrib,
+    isha: p.Isha,
+  };
 }
 
 type RGB = [number, number, number];
@@ -134,17 +140,29 @@ function skyRgbAt(minute: number, anchors: SkyAnchors): RGB {
 }
 
 /** The colour of the sky at a minute of the day (any number; wraps around midnight). */
-export function skyColorAt(minute: number, anchors: SkyAnchors = DEFAULT_ANCHORS): string {
+export function skyColorAt(
+  minute: number,
+  anchors: SkyAnchors = DEFAULT_ANCHORS,
+): string {
   return css(skyRgbAt(minute, anchors));
 }
 
-export const PRAYER_NAMES = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
+export const PRAYER_NAMES = [
+  "Fajr",
+  "Dhuhr",
+  "Asr",
+  "Maghrib",
+  "Isha",
+] as const;
 
 /**
  * Where the sky turns: calculated prayer times when a location is set, otherwise the prayer
  * times already in the schedule, otherwise plain clock hours.
  */
-export function anchorsFor(settings: Settings, commitments: Commitment[] = []): SkyAnchors {
+export function anchorsFor(
+  settings: Settings,
+  commitments: Commitment[] = [],
+): SkyAnchors {
   if (settings.location) {
     return anchorsFromPrayers(
       calculatePrayerTimes({
@@ -156,7 +174,8 @@ export function anchorsFor(settings: Settings, commitments: Commitment[] = []): 
       }),
     );
   }
-  const at = (name: string, fallback: number) => commitments.find((c) => c.name === name)?.start ?? fallback;
+  const at = (name: string, fallback: number) =>
+    commitments.find((c) => c.name === name)?.start ?? fallback;
   const a: SkyAnchors = {
     fajr: at("Fajr", DEFAULT_ANCHORS.fajr),
     dhuhr: at("Dhuhr", DEFAULT_ANCHORS.dhuhr),
@@ -164,7 +183,11 @@ export function anchorsFor(settings: Settings, commitments: Commitment[] = []): 
     maghrib: at("Maghrib", DEFAULT_ANCHORS.maghrib),
     isha: at("Isha", DEFAULT_ANCHORS.isha),
   };
-  const ordered = a.fajr < a.dhuhr && a.dhuhr < a.asr && a.asr < a.maghrib && a.maghrib < a.isha;
+  const ordered =
+    a.fajr < a.dhuhr &&
+    a.dhuhr < a.asr &&
+    a.asr < a.maghrib &&
+    a.maghrib < a.isha;
   return ordered ? a : DEFAULT_ANCHORS;
 }
 
@@ -174,16 +197,28 @@ export function anchorsFor(settings: Settings, commitments: Commitment[] = []): 
  * 23:00 through 04:00 hold identical charcoal stops so midnight is completely continuous.
  */
 const DAY_GRADIENT_STOPS: { minute: number; top: RGB; bottom: RGB }[] = [
-  { minute: 0, top: hexToRgb("#2D2F32"), bottom: hexToRgb("#232528") },        // 00:00 soft charcoal
-  { minute: 4 * 60, top: hexToRgb("#2D2F32"), bottom: hexToRgb("#232528") },   // 04:00 overnight hold
-  { minute: 5 * 60 + 30, top: hexToRgb("#464544"), bottom: hexToRgb("#3A3938") }, // 05:30 early dawn
-  { minute: 6 * 60 + 15, top: hexToRgb("#797671"), bottom: hexToRgb("#74716C") }, // 06:15 polarity crossover
-  { minute: 7 * 60, top: hexToRgb("#FBF6EC"), bottom: hexToRgb("#EFE7DA") },   // 07:00 warm vanilla white
-  { minute: 12 * 60, top: hexToRgb("#EFECE5"), bottom: hexToRgb("#E2DDD3") },  // 12:00 light stone
-  { minute: 17 * 60, top: hexToRgb("#D5CEC4"), bottom: hexToRgb("#C4BCB1") },  // 17:00 soft taupe
-  { minute: 18 * 60 + 45, top: hexToRgb("#797671"), bottom: hexToRgb("#74716C") }, // 18:45 dusk crossover
-  { minute: 20 * 60, top: hexToRgb("#424447"), bottom: hexToRgb("#35373A") },  // 20:00 evening slate
-  { minute: 23 * 60, top: hexToRgb("#2D2F32"), bottom: hexToRgb("#232528") },  // 23:00 soft charcoal
+  { minute: 0, top: hexToRgb("#2F3033"), bottom: hexToRgb("#222325") }, // 00:00 soft charcoal
+  { minute: 4 * 60, top: hexToRgb("#2F3033"), bottom: hexToRgb("#222325") }, // 04:00 overnight hold
+  {
+    minute: 5 * 60 + 30,
+    top: hexToRgb("#464544"),
+    bottom: hexToRgb("#3A3938"),
+  }, // 05:30 early dawn
+  {
+    minute: 6 * 60 + 15,
+    top: hexToRgb("#767676"),
+    bottom: hexToRgb("#767676"),
+  }, // 06:15 polarity crossover
+  { minute: 7 * 60, top: hexToRgb("#FAF7F0"), bottom: hexToRgb("#F1E9DC") }, // 07:00 warm vanilla white
+  { minute: 12 * 60, top: hexToRgb("#EEEAE2"), bottom: hexToRgb("#E2DDD3") }, // 12:00 light stone
+  { minute: 17 * 60, top: hexToRgb("#D6CFC5"), bottom: hexToRgb("#C2BBAE") }, // 17:00 soft taupe
+  {
+    minute: 18 * 60 + 45,
+    top: hexToRgb("#767676"),
+    bottom: hexToRgb("#767676"),
+  }, // 18:45 dusk crossover
+  { minute: 20 * 60, top: hexToRgb("#494A4C"), bottom: hexToRgb("#35373A") }, // 20:00 evening slate
+  { minute: 23 * 60, top: hexToRgb("#2F3033"), bottom: hexToRgb("#222325") }, // 23:00 soft charcoal
 ];
 
 const LIGHT_INK: RGB = hexToRgb("#141517");
@@ -202,8 +237,14 @@ const DARK_TARGET: RGB = hexToRgb("#FFFFFF");
  * Nudges `fg` toward `target` (black in light polarity, white in dark polarity) only when
  * needed so WCAG contrast against every background stop stays at or above `minRatio`.
  */
-function ensureContrast(fg: RGB, bgs: RGB[], minRatio: number, target: RGB): RGB {
-  const minContrast = (c: RGB) => Math.min(...bgs.map((bg) => contrastRatio(c, bg)));
+function ensureContrast(
+  fg: RGB,
+  bgs: RGB[],
+  minRatio: number,
+  target: RGB,
+): RGB {
+  const minContrast = (c: RGB) =>
+    Math.min(...bgs.map((bg) => contrastRatio(c, bg)));
   if (minContrast(fg) >= minRatio) return fg;
   let lo = 0;
   let hi = 1;
@@ -246,9 +287,16 @@ export function dayGradientAt(minute: number): DayGradient {
   const mid = blend(top, bottom, 0.5);
 
   // Pick whichever polarity achieves stronger worst-case contrast across the gradient.
-  const darkTextWorst = Math.min(contrastRatio(LIGHT_TARGET, top), contrastRatio(LIGHT_TARGET, bottom));
-  const lightTextWorst = Math.min(contrastRatio(DARK_TARGET, top), contrastRatio(DARK_TARGET, bottom));
-  const polarity: DayPolarity = darkTextWorst >= lightTextWorst ? "light" : "dark";
+  const darkTextWorst = Math.min(
+    contrastRatio(LIGHT_TARGET, top),
+    contrastRatio(LIGHT_TARGET, bottom),
+  );
+  const lightTextWorst = Math.min(
+    contrastRatio(DARK_TARGET, top),
+    contrastRatio(DARK_TARGET, bottom),
+  );
+  const polarity: DayPolarity =
+    darkTextWorst >= lightTextWorst ? "light" : "dark";
 
   return { top, mid, bottom, polarity };
 }
@@ -262,16 +310,34 @@ export interface DayTheme {
 /**
  * CSS custom properties for the daily vanilla-to-charcoal gradient and contrast-safe foregrounds.
  */
-export function dayThemeVars(minute: number, anchors: SkyAnchors = DEFAULT_ANCHORS): DayTheme {
+export function dayThemeVars(
+  minute: number,
+  anchors: SkyAnchors = DEFAULT_ANCHORS,
+): DayTheme {
   const g = dayGradientAt(minute);
   const bgs = [g.top, g.mid, g.bottom];
   const isLight = g.polarity === "light";
   const target = isLight ? LIGHT_TARGET : DARK_TARGET;
 
   const text = ensureContrast(isLight ? LIGHT_INK : DARK_INK, bgs, 4.6, target);
-  const text2 = ensureContrast(isLight ? LIGHT_TEXT_2 : DARK_TEXT_2, bgs, 4.6, target);
-  const text3 = ensureContrast(isLight ? LIGHT_TEXT_3 : DARK_TEXT_3, bgs, 4.6, target);
-  const accent = ensureContrast(isLight ? LIGHT_ACCENT : DARK_ACCENT, bgs, 4.6, target);
+  const text2 = ensureContrast(
+    isLight ? LIGHT_TEXT_2 : DARK_TEXT_2,
+    bgs,
+    4.6,
+    target,
+  );
+  const text3 = ensureContrast(
+    isLight ? LIGHT_TEXT_3 : DARK_TEXT_3,
+    bgs,
+    4.6,
+    target,
+  );
+  const accent = ensureContrast(
+    isLight ? LIGHT_ACCENT : DARK_ACCENT,
+    bgs,
+    4.6,
+    target,
+  );
 
   return {
     polarity: g.polarity,
@@ -291,7 +357,10 @@ export function dayThemeVars(minute: number, anchors: SkyAnchors = DEFAULT_ANCHO
 }
 
 /** Backwards-compatible wrapper returning the daily gradient and foreground CSS variables. */
-export function skyBackgroundVars(minute: number, anchors: SkyAnchors = DEFAULT_ANCHORS): Record<string, string> {
+export function skyBackgroundVars(
+  minute: number,
+  anchors: SkyAnchors = DEFAULT_ANCHORS,
+): Record<string, string> {
   return dayThemeVars(minute, anchors).vars;
 }
 
@@ -322,7 +391,10 @@ export function skyGradientCss(
 }
 
 /** Which part of the day the prayer-anchored cycle is in. */
-export function skyPhase(minute: number, anchors: SkyAnchors = DEFAULT_ANCHORS): SkyPhase {
+export function skyPhase(
+  minute: number,
+  anchors: SkyAnchors = DEFAULT_ANCHORS,
+): SkyPhase {
   const m = mod(minute);
   const within = (from: number, to: number) => mod(m - from) < mod(to - from);
   if (within(anchors.fajr - 75, anchors.fajr + 95)) return "predawn";
@@ -336,7 +408,11 @@ export function skyPhase(minute: number, anchors: SkyAnchors = DEFAULT_ANCHORS):
  * Concise, factual prayer-anchor subtitle for an open window (e.g., "After Fajr",
  * "Between Dhuhr & Asr", "Around Maghrib", "Before Fajr").
  */
-export function prayerAnchorLabel(start: number, end: number, anchors: SkyAnchors = DEFAULT_ANCHORS): string {
+export function prayerAnchorLabel(
+  start: number,
+  end: number,
+  anchors: SkyAnchors = DEFAULT_ANCHORS,
+): string {
   const prayers: { name: string; minute: number }[] = [
     { name: "Fajr", minute: anchors.fajr },
     { name: "Dhuhr", minute: anchors.dhuhr },
@@ -355,7 +431,8 @@ export function prayerAnchorLabel(start: number, end: number, anchors: SkyAnchor
     return (m > s && m < e) || (m + DAY > s && m + DAY < e);
   });
   if (inside.length === 1) return `Around ${inside[0].name}`;
-  if (inside.length > 1) return `${inside[0].name} to ${inside[inside.length - 1].name}`;
+  if (inside.length > 1)
+    return `${inside[0].name} to ${inside[inside.length - 1].name}`;
 
   // Otherwise locate the surrounding prayers (prev <= s < next)
   let prev = prayers[prayers.length - 1];

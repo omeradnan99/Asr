@@ -9,6 +9,7 @@ const H = 48;
 const TOP = 8;
 
 export interface BarMove {
+  id: string;
   name: string;
   fromStart: number;
   fromEnd: number;
@@ -20,10 +21,10 @@ interface Props {
   timeline: Timeline;
   label: string;
   anchors?: SkyAnchors;
-  highlightName?: string | null;
+  highlightId?: string | null;
   /** Commitments that changed place. Each one slides from its old position to its new one. */
   moves?: BarMove[];
-  /** Per-commitment replay counters; incrementing a name replays its slide animation. */
+  /** Per-commitment replay counters; incrementing an ID replays its slide animation. */
   replayCounts?: Record<string, number>;
   onSelectSegment?: (segment: Segment) => void;
 }
@@ -55,7 +56,7 @@ export function TimeBar({
   timeline,
   label,
   anchors = DEFAULT_ANCHORS,
-  highlightName = null,
+  highlightId = null,
   moves = [],
   replayCounts,
   onSelectSegment,
@@ -70,9 +71,21 @@ export function TimeBar({
   }
 
   return (
-    <svg className="timebar" viewBox={`0 0 ${W} ${H + 46}`} role="group" aria-label={label}>
+    <svg
+      className="timebar"
+      viewBox={`0 0 ${W} ${H + 46}`}
+      role="group"
+      aria-label={label}
+    >
       <defs>
-        <linearGradient id={`sky-bar-${uid}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
+        <linearGradient
+          id={`sky-bar-${uid}`}
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1="0"
+          x2={W}
+          y2="0"
+        >
           {skyGradientStops(anchors, 48).map((s) => (
             <stop key={s.offset} offset={s.offset} stopColor={s.color} />
           ))}
@@ -81,22 +94,42 @@ export function TimeBar({
           <stop offset="0" stopColor="var(--dial-free-start)" />
           <stop offset="1" stopColor="var(--dial-free-end)" />
         </linearGradient>
-        <pattern id={`hatch-bar-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <pattern
+          id={`hatch-bar-${uid}`}
+          width="6"
+          height="6"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
           <rect width="6" height="6" fill="var(--dial-hatch-bg)" />
-          <rect width="2.4" height="6" fill="var(--dial-hatch-stripe)" fillOpacity="0.9" />
+          <rect
+            width="2.4"
+            height="6"
+            fill="var(--dial-hatch-stripe)"
+            fillOpacity="0.9"
+          />
         </pattern>
       </defs>
 
       {/* Recessed rail */}
-      <rect x={0} y={TOP} width={W} height={H} rx={12} fill="var(--bar-rail-fill)" stroke="var(--bar-rail-stroke)" strokeWidth="1" />
+      <rect
+        x={0}
+        y={TOP}
+        width={W}
+        height={H}
+        rx={12}
+        fill="var(--bar-rail-fill)"
+        stroke="var(--bar-rail-stroke)"
+        strokeWidth="1"
+      />
 
       {/* Where each moved commitment used to sit */}
       {moves.flatMap((m) => {
-        const isHighlighted = highlightName !== null && highlightName === m.name;
-        const dim = highlightName !== null && !isHighlighted;
+        const isHighlighted = highlightId !== null && highlightId === m.id;
+        const dim = highlightId !== null && !isHighlighted;
         return pieces(m.fromStart, m.fromEnd).map(([a, b], i) => (
           <rect
-            key={`ghost-${m.name}-${i}`}
+            key={`ghost-${m.id}-${i}`}
             className="timebar-ghost"
             x={x(a) + 2}
             y={TOP + 5}
@@ -114,11 +147,12 @@ export function TimeBar({
 
       {rects.map((r) => {
         const isFree = r.seg.kind === "free";
-        const isHighlighted = highlightName !== null && r.seg.names.includes(highlightName);
-        const dim = highlightName !== null && !isHighlighted;
-        const interactive = Boolean(onSelectSegment);
-        const move = moves.find((m) => r.seg.names.includes(m.name));
-        const replayCount = move ? (replayCounts?.[move.name] ?? 0) : 0;
+        const isHighlighted =
+          highlightId !== null && r.seg.ids.includes(highlightId);
+        const dim = highlightId !== null && !isHighlighted;
+        const interactive = Boolean(onSelectSegment) && !isFree;
+        const move = moves.find((m) => r.seg.ids.includes(m.id));
+        const replayCount = move ? (replayCounts?.[move.id] ?? 0) : 0;
         const title = `${isFree ? KIND_LABEL.free : r.seg.names.join(" · ")} (${formatRange(r.seg.start, r.seg.end)}, ${formatDuration(r.seg.duration)})`;
         const lift = isFree || isHighlighted;
         return (
@@ -144,11 +178,31 @@ export function TimeBar({
                   : `url(#sky-bar-${uid})`
             }
             opacity={dim ? 0.28 : 1}
-            stroke={isHighlighted ? "var(--text)" : isFree ? "var(--dial-free-outline)" : "none"}
+            stroke={
+              isHighlighted
+                ? "var(--text)"
+                : isFree
+                  ? "var(--dial-free-outline)"
+                  : "none"
+            }
             strokeWidth={isHighlighted ? 2 : isFree ? 1.2 : 0}
             style={{
               cursor: interactive ? "pointer" : "default",
-              ...(move ? ({ "--slide-from": `${x(offsetMinutes(move)).toFixed(1)}px` } as React.CSSProperties) : null),
+              ...(move
+                ? ({
+                    "--slide-from": `${x(offsetMinutes(move)).toFixed(1)}px`,
+                  } as React.CSSProperties)
+                : null),
+            }}
+            role={interactive ? "button" : undefined}
+            aria-pressed={interactive ? isHighlighted : undefined}
+            aria-label={title}
+            tabIndex={interactive ? 0 : undefined}
+            onKeyDown={(e) => {
+              if (interactive && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onSelectSegment?.(r.seg);
+              }
             }}
             onClick={() => onSelectSegment?.(r.seg)}
           >
@@ -164,7 +218,15 @@ export function TimeBar({
         [1080, "6 PM", "middle"],
         [1440, "12 AM", "end"],
       ].map(([m, t, a]) => (
-        <text key={String(m)} x={x(m as number)} y={H + TOP + 32} fontSize="16" fill="var(--text-2)" textAnchor={a as "start" | "middle" | "end"} fontFamily="var(--sans)">
+        <text
+          key={String(m)}
+          x={x(m as number)}
+          y={H + TOP + 32}
+          fontSize="16"
+          fill="var(--text-2)"
+          textAnchor={a as "start" | "middle" | "end"}
+          fontFamily="var(--sans)"
+        >
           {t}
         </text>
       ))}

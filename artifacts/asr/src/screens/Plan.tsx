@@ -1,64 +1,53 @@
 import { useMemo, useState } from "react";
 import { Ribbon } from "../components/Ribbon";
-import { ScheduleQuiz } from "../components/ScheduleQuiz";
-import type { QuizAnswers } from "../engine/quiz";
 import { buildTimeline } from "../engine/schedule";
-import type { Commitment, Segment, Settings } from "../engine/types";
+import type { Commitment, Segment } from "../engine/types";
 import type { SkyAnchors } from "../sky";
 import type { AppState } from "../store";
 
 interface Props {
   state: AppState;
   anchors: SkyAnchors;
-  storageOk: boolean;
-  onAddNew: (defaultStart?: number, defaultEnd?: number, mode?: "schedule" | "window") => void;
-  onEditCommitment: (c: Commitment) => void;
-  onCompleteQuiz: (
-    commitments: Commitment[],
-    settingsPatch: Partial<Settings>,
-    quizAnswers: QuizAnswers,
+  onSetup: () => void;
+  onAddNew: (
+    defaultStart?: number,
+    defaultEnd?: number,
+    mode?: "schedule" | "window",
   ) => void;
+  onEditCommitment: (c: Commitment) => void;
 }
 
-export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, onCompleteQuiz }: Props) {
-  const { commitments, settings, isExample } = state;
+export function Plan({
+  state,
+  anchors,
+  onAddNew,
+  onEditCommitment,
+  onSetup,
+}: Props) {
+  const { commitments, settings } = state;
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
-  const [showQuiz, setShowQuiz] = useState<boolean>(isExample);
-
   const timeline = useMemo(
     () => buildTimeline(commitments, settings.minWindowMinutes),
     [commitments, settings.minWindowMinutes],
   );
 
-  if (showQuiz) {
-    return (
-      <ScheduleQuiz
-        settings={settings}
-        initialAnswers={state.quizAnswers}
-        onComplete={(nextCommitments, patch, answers) => {
-          onCompleteQuiz(nextCommitments, patch, answers);
-          setShowQuiz(false);
-        }}
-        onSkip={() => setShowQuiz(false)}
-      />
-    );
-  }
-
   const handleAddInGap = (seg: Segment) => {
-    setExpandedKey(null);
-    onAddNew(seg.start, seg.end % 1440, "window");
+    onAddNew(seg.start, seg.duration === 1440 ? 30 : seg.end % 1440, "window");
   };
 
   return (
     <div className="screen plan-layout plan-fade-in">
       <div className="plan-header">
-        <span className="plan-meta">
-          {settings.location
-            ? `${settings.location.label} · ${settings.juristicSchool === "hanafi" ? "Hanafi" : "Standard"}`
-            : ""}
-        </span>
+        <div>
+          <h1 className="editorial-heading">Your plan</h1>
+          <span className="plan-meta">
+            {settings.location
+              ? `${settings.location.label} · ${settings.juristicSchool === "hanafi" ? "Hanafi" : "Standard"}`
+              : ""}
+          </span>
+        </div>
         <div className="plan-header-actions">
-          <button type="button" className="glass-ghost-sm" onClick={() => setShowQuiz(true)}>
+          <button type="button" className="glass-ghost-sm" onClick={onSetup}>
             Setup
           </button>
           <button
@@ -72,14 +61,13 @@ export function Plan({ state, anchors, storageOk, onAddNew, onEditCommitment, on
         </div>
       </div>
 
-      {(timeline.conflicts.length > 0 || !storageOk) && (
+      {timeline.conflicts.length > 0 && (
         <div className="quiet-alert" role="status">
-          {timeline.conflicts.length > 0 && (
-            <p>
-              Overlap: {timeline.conflicts.map((c) => `${c.a} & ${c.b}`).join("; ")}. Tap a row to adjust.
-            </p>
-          )}
-          {!storageOk && <p>Storage unavailable — changes will not be saved after closing.</p>}
+          <p>
+            Overlap:{" "}
+            {timeline.conflicts.map((c) => `${c.a} & ${c.b}`).join("; ")}. Tap a
+            row to adjust.
+          </p>
         </div>
       )}
 

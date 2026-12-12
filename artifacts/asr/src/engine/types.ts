@@ -3,7 +3,8 @@ export type Category = "sleep" | "work" | "masjid" | "other";
 export const DAY = 1440;
 export const STEP = 15;
 
-export type PrayerMethod = "ISNA" | "MWL" | "UmmAlQura" | "Karachi" | "Egyptian";
+export type PrayerMethod =
+  "ISNA" | "MWL" | "UmmAlQura" | "Karachi" | "Egyptian";
 export type JuristicSchool = "standard" | "hanafi";
 
 export interface UserLocation {
@@ -53,6 +54,8 @@ export interface Segment {
   /** start < end <= start + 1440; may exceed 1440 for a segment that wraps past midnight */
   end: number;
   duration: number;
+  /** Stable ownership across splits, midnight and repeated activity names. */
+  ids: string[];
   /** names of the commitments covering this segment */
   names: string[];
   /** categories covering this segment (more than one for a conflict) */

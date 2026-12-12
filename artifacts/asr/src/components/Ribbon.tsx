@@ -1,6 +1,13 @@
 import { useMemo } from "react";
 import { isPrayerActivity } from "../engine/activities";
-import { formatCompact, formatDuration, formatMarginTime, formatRange, formatTime, spanMinutes } from "../engine/time";
+import {
+  formatCompact,
+  formatDuration,
+  formatMarginTime,
+  formatRange,
+  formatTime,
+  spanMinutes,
+} from "../engine/time";
 import type { Commitment, Segment, Timeline } from "../engine/types";
 import { PRAYER_NAMES, skyGradientCss, type SkyAnchors } from "../sky";
 
@@ -14,7 +21,12 @@ interface Props {
   onAddInGap: (seg: Segment) => void;
 }
 
-const rowKey = (seg: Segment) => `${seg.kind}-${seg.start}-${seg.names.join(",")}`;
+function revealAction(node: HTMLDivElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
+const rowKey = (seg: Segment) =>
+  `${seg.kind}-${seg.start}-${seg.ids.join(",")}`;
 
 /**
  * The Ribbon of Time: the day from midnight to midnight as one vertical strip of sky.
@@ -39,7 +51,12 @@ export function Ribbon({
       } else {
         out.push({ ...s, end: 1440, duration: 1440 - s.start });
         if (s.end - 1440 > 0) {
-          out.push({ ...s, start: 0, end: s.end - 1440, duration: s.end - 1440 });
+          out.push({
+            ...s,
+            start: 0,
+            end: s.end - 1440,
+            duration: s.end - 1440,
+          });
         }
       }
     }
@@ -50,6 +67,7 @@ export function Ribbon({
           start: c.start,
           end: c.start,
           duration: 0,
+          ids: [c.id],
           names: [c.name],
           categories: ["masjid"],
         });
@@ -64,31 +82,40 @@ export function Ribbon({
     });
   }, [timeline.segments, commitments]);
 
-  const firstPmIdx = useMemo(() => ordered.findIndex((s) => s.start >= 720), [ordered]);
-
-  const findCommitmentFor = (seg: Segment): Commitment | undefined =>
-    commitments.find((c) => seg.names.includes(c.name));
+  const firstPmIdx = useMemo(
+    () => ordered.findIndex((s) => s.start >= 720),
+    [ordered],
+  );
 
   return (
-    <div className="ribbon-wrap" role="list" aria-label="24-hour ribbon of time">
+    <div
+      className="ribbon-wrap"
+      role="list"
+      aria-label="24-hour ribbon of time"
+    >
       {ordered.map((seg, idx) => {
         const key = rowKey(seg);
         const isFree = seg.kind === "free";
         const isConflict = seg.kind === "conflict";
-        const commitment = !isFree ? findCommitmentFor(seg) : undefined;
+        const owners = commitments.filter((c) => seg.ids.includes(c.id));
+        const commitment = owners[0];
         const isPrayer =
           !isFree &&
           !isConflict &&
           seg.names.length === 1 &&
           (PRAYER_NAMES as readonly string[]).includes(seg.names[0]);
-        const isFlexible = !isFree && !isConflict && !isPrayer && Boolean(commitment?.flexible);
+        const isFlexible =
+          !isFree && !isConflict && !isPrayer && Boolean(commitment?.flexible);
         const isExpanded = expandedKey === key;
         const showMeridiem = idx === 0 || idx === firstPmIdx;
         const isZeroPrayer = isPrayer && seg.duration === 0;
 
-        // Proportional visual height with a comfortable accessible minimum (42px)
+        // Proportional visual height with a comfortable accessible minimum (44px)
         const flexWeight = Math.max(24, seg.duration);
-        const minHeight = Math.max(42, Math.min(112, Math.round(seg.duration * 0.38)));
+        const minHeight = Math.max(
+          44,
+          Math.min(112, Math.round(seg.duration * 0.38)),
+        );
 
         const ariaLabel = isFree
           ? `Open time, ${formatRange(seg.start, seg.end)}, ${formatDuration(seg.duration)}`
@@ -103,10 +130,12 @@ export function Ribbon({
             key={`${key}-${idx}`}
             className="ribbon-row"
             role="listitem"
-            style={{ flexGrow: flexWeight, minHeight, "--i": idx } as React.CSSProperties}
+            style={{ flexGrow: flexWeight, minHeight }}
           >
             <div className="ribbon-axis" aria-hidden="true">
-              <span className="ribbon-mark">{formatMarginTime(seg.start, showMeridiem)}</span>
+              <span className="ribbon-mark">
+                {formatMarginTime(seg.start, showMeridiem)}
+              </span>
             </div>
 
             <div
@@ -117,7 +146,9 @@ export function Ribbon({
                 aria-hidden="true"
                 style={
                   !isFree && !isConflict && !isPrayer
-                    ? { background: skyGradientCss(seg.start, seg.end, anchors) }
+                    ? {
+                        background: skyGradientCss(seg.start, seg.end, anchors),
+                      }
                     : undefined
                 }
               />
@@ -125,46 +156,61 @@ export function Ribbon({
               <button
                 type="button"
                 className="ribbon-main"
+                data-testid={`button-ribbon-${key}`}
                 aria-expanded={isExpanded}
                 aria-label={ariaLabel}
                 onClick={() => onToggleExpand(isExpanded ? null : key)}
               >
                 <span className="ribbon-line">
                   <span className="ribbon-title">
-                    {!isFree && (isConflict ? seg.names.join(" · ") : seg.names[0])}
-                    {isConflict && <span className="ribbon-conflict-badge">Overlap</span>}
+                    {isFree && (
+                      <span aria-hidden="true" className="gap-plus">
+                        +
+                      </span>
+                    )}
+                    {!isFree &&
+                      (isConflict ? seg.names.join(" · ") : seg.names[0])}
+                    {isConflict && (
+                      <span className="ribbon-conflict-badge">Overlap</span>
+                    )}
                   </span>
                   {seg.duration > 0 && (
-                    <span className="ribbon-dur">{formatCompact(seg.duration)}</span>
+                    <span className="ribbon-dur">
+                      {formatCompact(seg.duration)}
+                    </span>
                   )}
                 </span>
               </button>
 
               {isExpanded && !isFree && (
-                <div className="ribbon-detail">
+                <div className="ribbon-detail" ref={revealAction}>
                   <span className="ribbon-detail-text">
                     {isZeroPrayer
                       ? `${formatTime(seg.start)} · 0 minutes`
                       : `${formatRange(seg.start, seg.end)} · ${formatDuration(seg.duration)}`}
                   </span>
-                  {commitment && (
+                  {owners.map((owner) => (
                     <button
+                      key={owner.id}
                       type="button"
+                      data-testid={`edit-${owner.id}`}
                       className="inline-action ribbon-detail-action"
-                      onClick={() => {
-                        onToggleExpand(null);
-                        onEditCommitment(commitment);
-                      }}
+                      onClick={() => onEditCommitment(owner)}
                     >
-                      {isZeroPrayer ? "Set time" : "Edit"}
+                      {isConflict
+                        ? `Edit ${owner.name} · ${formatRange(owner.start, owner.end)}`
+                        : isZeroPrayer
+                          ? "Set time"
+                          : "Edit"}
                     </button>
-                  )}
+                  ))}
                 </div>
               )}
             </div>
 
             {isExpanded && isFree && (
-              <div className="ribbon-gap-action">
+              <div className="ribbon-gap-action" ref={revealAction}>
+                <span>{formatRange(seg.start, seg.end)}</span>
                 <button
                   type="button"
                   className="glass-btn-sm"

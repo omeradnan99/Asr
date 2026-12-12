@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { compareDays } from "../engine/comparison";
+import { ControlIcon } from "../components/ControlIcon";
 import { TimeBar } from "../components/TimeBar";
 import { buildTimeline } from "../engine/schedule";
 import { refineSchedule } from "../engine/optimizer";
@@ -12,11 +14,12 @@ interface Props {
   anchors: SkyAnchors;
   onAccept: (proposed: Commitment[]) => void;
   onClose: () => void;
+  onPlan: () => void;
 }
 
-export function Refine({ state, anchors, onAccept, onClose }: Props) {
+export function Refine({ state, anchors, onAccept, onClose, onPlan }: Props) {
   const { commitments, settings } = state;
-  const [highlightName, setHighlightName] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const [replayCounts, setReplayCounts] = useState<Record<string, number>>({});
 
   const result = useMemo(
@@ -38,56 +41,63 @@ export function Refine({ state, anchors, onAccept, onClose }: Props) {
   );
 
   const improved = result.status === "improved";
-  const longestGain = after.longestMinutes - before.longestMinutes;
+  const benefit = compareDays(before, after);
+  const statusHeading = !commitments.length
+    ? "Start with a plan"
+    : result.status === "sleep_below_target"
+      ? "Protect your sleep first"
+      : result.status === "invalid"
+        ? "Check your schedule"
+        : "Your day is already well arranged";
   const beforeCount = before.windows.filter((w) => w.meaningful).length;
   const afterCount = after.windows.filter((w) => w.meaningful).length;
 
   return (
     <div className="screen refine-layout">
       <div className="refine-intro">
-        <button type="button" className="back-link" onClick={onClose}>← Today</button>
-        <h1 className="editorial-heading">The same day. A little more space.</h1>
-        {!improved && <p className="editorial-sub" role="status">{result.message}</p>}
+        <button type="button" className="back-link" onClick={onClose}>
+          ← Today
+        </button>
+        <h1 className="editorial-heading">
+          {improved ? benefit.heading : statusHeading}
+        </h1>
+        {!improved && (
+          <p className="editorial-sub" role="status">
+            {commitments.length
+              ? result.message
+              : "Add your first commitment in Plan to compare arrangements."}
+          </p>
+        )}
       </div>
-
       {improved && (
-        <div className="refine-gain" aria-live="polite">
-          {longestGain > 0 ? (
-            <>
-              <div className="gain-number">+{formatCompact(longestGain)}</div>
-              <p className="gain-caption">In your longest uninterrupted window.</p>
-            </>
-          ) : beforeCount > afterCount ? (
-            <>
-              <div className="gain-number">{beforeCount} → {afterCount}</div>
-              <p className="gain-caption">Windows consolidated into calmer stretches.</p>
-            </>
-          ) : (
-            <>
-              <div className="gain-number">{formatCompact(after.longestMinutes)}</div>
-              <p className="gain-caption">Your longest uninterrupted window.</p>
-            </>
-          )}
-          <p className="gain-sub">Same sleep. Same responsibilities.</p>
+        <div
+          className="refine-gain"
+          aria-live="polite"
+          data-testid="text-benefit"
+        >
+          <div className="gain-number">{benefit.value}</div>
+          <p className="gain-caption">{benefit.detail}</p>
+          {benefit.ranges && <p className="gain-sub">{benefit.ranges}</p>}
         </div>
       )}
 
       <div className="ribbons-compare">
         <div className="ribbon-compare-item">
           <div className="ribbon-compare-head">
-            <span className="compare-label">Your original day</span>
+            <span className="compare-label">Current</span>
             <span className="compare-meta">
-              {formatCompact(before.meaningfulMinutes)} · {beforeCount} {beforeCount === 1 ? "window" : "windows"}
+              {formatCompact(before.meaningfulMinutes)} · {beforeCount}{" "}
+              {beforeCount === 1 ? "window" : "windows"}
             </span>
           </div>
           <TimeBar
             timeline={before}
             anchors={anchors}
-            label={`Your original day. ${formatCompact(before.meaningfulMinutes)} available.`}
-            highlightName={highlightName}
+            label={`Current. ${formatCompact(before.meaningfulMinutes)} available.`}
+            highlightId={highlightId}
             onSelectSegment={(seg) => {
-              const nm = seg.names[0] ?? null;
-              setHighlightName((cur) => (cur === nm ? null : nm));
+              const nm = seg.ids[0] ?? null;
+              setHighlightId((cur) => (cur === nm ? null : nm));
             }}
           />
         </div>
@@ -95,9 +105,10 @@ export function Refine({ state, anchors, onAccept, onClose }: Props) {
         {improved && (
           <div className="ribbon-compare-item">
             <div className="ribbon-compare-head">
-              <span className="compare-label accent">Proposed rhythm</span>
+              <span className="compare-label accent">Proposed</span>
               <span className="compare-meta">
-                {formatCompact(after.meaningfulMinutes)} · {afterCount} {afterCount === 1 ? "window" : "windows"}
+                {formatCompact(after.meaningfulMinutes)} · {afterCount}{" "}
+                {afterCount === 1 ? "window" : "windows"}
               </span>
             </div>
             <TimeBar
@@ -105,11 +116,11 @@ export function Refine({ state, anchors, onAccept, onClose }: Props) {
               anchors={anchors}
               moves={result.changes}
               replayCounts={replayCounts}
-              label={`Proposed rhythm. ${formatCompact(after.meaningfulMinutes)} available.`}
-              highlightName={highlightName}
+              label={`Proposed. ${formatCompact(after.meaningfulMinutes)} available.`}
+              highlightId={highlightId}
               onSelectSegment={(seg) => {
-                const nm = seg.names[0] ?? null;
-                setHighlightName((cur) => (cur === nm ? null : nm));
+                const nm = seg.ids[0] ?? null;
+                setHighlightId((cur) => (cur === nm ? null : nm));
               }}
             />
           </div>
@@ -118,45 +129,65 @@ export function Refine({ state, anchors, onAccept, onClose }: Props) {
 
       {improved && result.changes.length > 0 && (
         <div className="shifts-editorial">
+          <h2 className="panel-eyebrow">What changes</h2>
           {result.changes.map((c) => {
-            const active = highlightName === c.name;
+            const active = highlightId === c.id;
             return (
               <button
                 key={c.id}
+                data-testid={`button-replay-${c.id}`}
+                aria-label={`Replay ${c.name}, ${formatRange(c.fromStart, c.fromEnd)} to ${formatRange(c.toStart, c.toEnd)}`}
                 type="button"
                 className={`shift-line ${active ? "is-selected" : ""}`}
                 aria-pressed={active}
                 onClick={() => {
-                  setHighlightName(active ? null : c.name);
+                  setHighlightId(active ? null : c.id);
                   setReplayCounts((prev) => ({
                     ...prev,
-                    [c.name]: (prev[c.name] ?? 0) + 1,
+                    [c.id]: (prev[c.id] ?? 0) + 1,
                   }));
                 }}
               >
+                <ControlIcon name="replay" />
                 <span className="shift-name">{c.name}</span>
                 <span className="shift-range">
-                  {formatRange(c.fromStart, c.fromEnd)} → {formatRange(c.toStart, c.toEnd)}
+                  {formatRange(c.fromStart, c.fromEnd)} →{" "}
+                  {formatRange(c.toStart, c.toEnd)}
                 </span>
               </button>
             );
           })}
+          <div className="sleep-total">
+            <span>
+              Sleep{" "}
+              {before.sleepMinutes === after.sleepMinutes ? "unchanged" : ""}
+            </span>
+            <strong>
+              {before.sleepMinutes !== after.sleepMinutes &&
+                `${formatCompact(before.sleepMinutes)} → `}
+              {formatCompact(after.sleepMinutes)}
+            </strong>
+          </div>
         </div>
       )}
 
       <div className="refine-actions">
         {improved ? (
           <>
-            <button type="button" className="glass-primary" onClick={() => onAccept(result.proposed)}>
-              Use this rhythm
+            <button
+              type="button"
+              className="glass-primary"
+              onClick={() => onAccept(result.proposed)}
+            >
+              Apply changes
             </button>
             <button type="button" className="glass-ghost" onClick={onClose}>
-              Keep my original day
+              Keep my day
             </button>
           </>
         ) : (
-          <button type="button" className="glass-ghost" onClick={onClose}>
-            Keep my original day
+          <button type="button" className="glass-primary" onClick={onPlan}>
+            Review plan
           </button>
         )}
       </div>

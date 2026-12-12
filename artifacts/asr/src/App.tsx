@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
 import { Refine } from "./screens/Refine";
@@ -8,10 +15,19 @@ import { ControlIcon } from "./components/ControlIcon";
 import { CommitmentSheet } from "./components/CommitmentSheet";
 import { PreferencesSheet } from "./components/PreferencesSheet";
 import { ScheduleQuiz } from "./components/ScheduleQuiz";
-import { applyPrayerTimesToSchedule, calculatePrayerTimes } from "./engine/prayers";
+import {
+  applyPrayerTimesToSchedule,
+  calculatePrayerTimes,
+} from "./engine/prayers";
 import type { QuizAnswers } from "./engine/quiz";
-import { mod, spanMinutes } from "./engine/time";
-import { getBrowserStorage, loadState, resetState, saveState, type AppState } from "./store";
+import { commuteLength, saveEntry } from "./engine/edit";
+import {
+  getBrowserStorage,
+  loadState,
+  resetState,
+  saveState,
+  type AppState,
+} from "./store";
 import type { Commitment, Settings } from "./engine/types";
 import { useNowMinutes } from "./hooks";
 import { anchorsFor, dayThemeVars, skyPhase } from "./sky";
@@ -20,7 +36,9 @@ type View = "today" | "plan" | "refine";
 
 function viewFromHash(): View {
   const h = window.location.hash.replace("#", "");
-  return (["today", "plan", "refine"] as View[]).includes(h as View) ? (h as View) : "today";
+  return (["today", "plan", "refine"] as View[]).includes(h as View)
+    ? (h as View)
+    : "today";
 }
 
 export default function App() {
@@ -37,11 +55,14 @@ export default function App() {
     [state.settings, state.commitments],
   );
   // The background follows the device's local clock, shifting from warm vanilla to soft charcoal.
-  const skyMinute = Math.floor(now / 5) * 5;
-  const dayTheme = useMemo(() => dayThemeVars(skyMinute, anchors), [skyMinute, anchors]);
+  const skyMinute = Math.floor(now);
+  const dayTheme = useMemo(
+    () => dayThemeVars(skyMinute, anchors),
+    [skyMinute, anchors],
+  );
   const phase = skyPhase(skyMinute, anchors);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.polarity = dayTheme.polarity;
     root.style.backgroundColor = dayTheme.themeColor;
@@ -59,13 +80,17 @@ export default function App() {
   const [prefsOpen, setPrefsOpen] = useState(false);
 
   const setView = useCallback((v: View) => {
+    setShowOnboarding(false);
     setViewState(v);
     history.replaceState(null, "", `#${v}`);
     window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
-    const onHash = () => setViewState(viewFromHash());
+    const onHash = () => {
+      setShowOnboarding(false);
+      setViewState(viewFromHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -74,7 +99,8 @@ export default function App() {
     setStorageOk(saveState(storage, state));
   }, [state]);
 
-  const update = (patch: Partial<AppState>) => setState((s) => ({ ...s, ...patch, isExample: false }));
+  const update = (patch: Partial<AppState>) =>
+    setState((s) => ({ ...s, ...patch, isExample: false }));
 
   const updateSettings = (s: Partial<Settings>) =>
     setState((st) => {
@@ -113,45 +139,13 @@ export default function App() {
       isExample: false,
     }));
 
-  const handleSaveCommitment = (c: Commitment, options?: { commuteMinutes?: number | null }) => {
-    const prev = state.commitments.find((x) => x.id === c.id);
-    let next = prev ? state.commitments.map((x) => (x.id === c.id ? c : x)) : [...state.commitments, c];
-
-    if (c.name === "Work" && options && "commuteMinutes" in options) {
-      const toId = `commute-to-${c.id}`;
-      const fromId = `commute-from-${c.id}`;
-      const prevStart = prev?.start ?? c.start;
-      const prevEnd = prev?.end ?? c.end;
-      next = next.filter(
-        (x) =>
-          x.id !== toId &&
-          x.id !== fromId &&
-          !(x.name === "Commute" && (x.end === prevStart || x.start === prevEnd)),
-      );
-      if (options.commuteMinutes && options.commuteMinutes > 0) {
-        const m = options.commuteMinutes;
-        next.push(
-          {
-            id: toId,
-            name: "Commute",
-            category: "work",
-            start: mod(c.start - m),
-            end: c.start,
-            flexible: false,
-          },
-          {
-            id: fromId,
-            name: "Commute",
-            category: "work",
-            start: c.end,
-            end: mod(c.end + m),
-            flexible: false,
-          },
-        );
-      }
-    }
-
-    update({ commitments: next });
+  const handleSaveCommitment = (
+    c: Commitment,
+    options?: { commuteMinutes?: number | null },
+  ) => {
+    update({
+      commitments: saveEntry(state.commitments, c, options?.commuteMinutes),
+    });
     setSheet(null);
   };
 
@@ -160,10 +154,27 @@ export default function App() {
     setSheet(null);
   };
 
+  useLayoutEffect(() => {
+    const main = document.getElementById("main");
+    if (main) {
+      main.scrollTop = 0;
+      main.focus({ preventScroll: true });
+    }
+  }, [view, showOnboarding]);
+
+  const openSetup = () => {
+    setView("plan");
+    setShowOnboarding(true);
+  };
   const activeTab = view === "refine" ? "today" : view;
 
   return (
-    <div className="shell" data-phase={phase} data-polarity={dayTheme.polarity} style={dayTheme.vars as CSSProperties}>
+    <div
+      className="shell"
+      data-phase={phase}
+      data-polarity={dayTheme.polarity}
+      style={dayTheme.vars as CSSProperties}
+    >
       <Atmosphere />
 
       <header className="topbar">
@@ -171,43 +182,53 @@ export default function App() {
           <button
             type="button"
             className="brand-btn"
-            onClick={() => {
-              setShowOnboarding(false);
-              setView("today");
-            }}
+            data-testid="button-home"
+            onClick={() => setView("today")}
           >
+            <ControlIcon name="mark" />
             <span className="brand-mark">Asr</span>
           </button>
-
-          <button
-            type="button"
-            className="prefs-trigger"
-            onClick={() => setPrefsOpen(true)}
-            aria-label="Open preferences"
-            aria-haspopup="dialog"
-            aria-expanded={prefsOpen}
-            data-testid="button-preferences"
-            title="Preferences"
-          >
-            <ControlIcon name="sliders" />
-          </button>
+          {showOnboarding ? (
+            <button
+              type="button"
+              className="quiz-skip"
+              onClick={() => setView(view)}
+              data-testid="button-skip-setup"
+            >
+              {view === "plan" ? "Back to timeline" : "Skip for now"}
+              <ControlIcon name="arrow" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="prefs-trigger"
+              onClick={() => setPrefsOpen(true)}
+              aria-label="Open preferences"
+              aria-haspopup="dialog"
+              aria-expanded={prefsOpen}
+              data-testid="button-preferences"
+              title="Preferences"
+            >
+              <ControlIcon name="sliders" />
+            </button>
+          )}
         </div>
       </header>
+      {!storageOk && (
+        <p className="save-alert" role="alert">
+          Storage unavailable. Changes will only last until you close this page.
+        </p>
+      )}
 
-      <main className="app" id="main">
+      <main className="app" id="main" tabIndex={-1}>
         {showOnboarding ? (
           <ScheduleQuiz
             settings={state.settings}
             initialAnswers={state.quizAnswers}
-            skipLabel="Skip for now"
+            replacing={!state.isExample}
             onComplete={(commitments, settingsPatch, quizAnswers) => {
               handleCompleteQuiz(commitments, settingsPatch, quizAnswers);
-              setShowOnboarding(false);
-              setView("today");
-            }}
-            onSkip={() => {
-              setShowOnboarding(false);
-              setView("today");
+              setView(view);
             }}
           />
         ) : (
@@ -219,9 +240,15 @@ export default function App() {
                 onMakeMoreRoom={() => setView("refine")}
                 onEditCommitment={(c) => setSheet({ initial: c })}
                 onAddInWindow={(start, end) =>
-                  setSheet({ initial: null, mode: "window", defaultStart: start, defaultEnd: end % 1440 })
+                  setSheet({
+                    initial: null,
+                    mode: "window",
+                    defaultStart: start,
+                    defaultEnd: end % 1440,
+                  })
                 }
                 onOpenPlan={() => setView("plan")}
+                onSetup={openSetup}
               />
             )}
 
@@ -229,12 +256,16 @@ export default function App() {
               <Plan
                 state={state}
                 anchors={anchors}
-                storageOk={storageOk}
                 onAddNew={(defaultStart, defaultEnd, mode) =>
-                  setSheet({ initial: null, mode: mode ?? "schedule", defaultStart, defaultEnd })
+                  setSheet({
+                    initial: null,
+                    mode: mode ?? "schedule",
+                    defaultStart,
+                    defaultEnd,
+                  })
                 }
                 onEditCommitment={(c) => setSheet({ initial: c })}
-                onCompleteQuiz={handleCompleteQuiz}
+                onSetup={openSetup}
               />
             )}
 
@@ -243,6 +274,7 @@ export default function App() {
                 state={state}
                 anchors={anchors}
                 onClose={() => setView("today")}
+                onPlan={() => setView("plan")}
                 onAccept={(proposed: Commitment[]) => {
                   update({ commitments: proposed });
                   setView("today");
@@ -253,7 +285,9 @@ export default function App() {
         )}
       </main>
 
-      {!showOnboarding && <AppNavigation current={activeTab} onNavigate={setView} />}
+      {!showOnboarding && (
+        <AppNavigation current={activeTab} onNavigate={setView} />
+      )}
 
       {sheet && (
         <CommitmentSheet
@@ -262,14 +296,7 @@ export default function App() {
           anchors={anchors}
           existingCommuteMinutes={
             sheet.initial?.name === "Work"
-              ? (() => {
-                  const adj = state.commitments.find(
-                    (x) =>
-                      x.name === "Commute" &&
-                      (x.end === sheet.initial!.start || x.start === sheet.initial!.end),
-                  );
-                  return adj ? spanMinutes(adj.start, adj.end) : undefined;
-                })()
+              ? commuteLength(state.commitments, sheet.initial)
               : undefined
           }
           defaultStart={sheet.defaultStart}
@@ -284,7 +311,13 @@ export default function App() {
         <PreferencesSheet
           settings={state.settings}
           onSettings={updateSettings}
-          onApplyPreset={(commitments) => update({ commitments })}
+          onSetup={() => {
+            setPrefsOpen(false);
+            openSetup();
+          }}
+          onApplyPreset={(commitments) =>
+            update({ commitments, quizAnswers: undefined })
+          }
           onReset={() => setState(resetState(storage))}
           onClose={() => setPrefsOpen(false)}
         />

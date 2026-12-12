@@ -62,7 +62,9 @@ export function withinPermittedRange(c: Commitment): boolean {
 
 export function sleepIntervals(commitments: Commitment[]): Interval[] {
   return unionIntervals(
-    commitments.filter((c) => c.category === "sleep").flatMap(commitmentIntervals),
+    commitments
+      .filter((c) => c.category === "sleep")
+      .flatMap(commitmentIntervals),
   );
 }
 
@@ -71,7 +73,10 @@ export function sleepMinutes(commitments: Commitment[]): number {
 }
 
 /** Free windows with wrap-around merged (e.g. 11 PM to 1 AM is one window). */
-export function freeWindows(commitments: Commitment[], minWindow: number): Window[] {
+export function freeWindows(
+  commitments: Commitment[],
+  minWindow: number,
+): Window[] {
   const valid = commitments.filter((c) => spanMinutes(c.start, c.end) > 0);
   const free = complement(valid.flatMap(commitmentIntervals));
   if (free.length === 0) return [];
@@ -80,7 +85,9 @@ export function freeWindows(commitments: Commitment[], minWindow: number): Windo
     const last = raw.pop() as Interval;
     raw[0] = { start: last.start, end: raw[0].end + DAY };
   } else if (raw.length === 1 && raw[0].start === 0 && raw[0].end === DAY) {
-    return [{ start: 0, end: DAY, duration: DAY, meaningful: DAY >= minWindow }];
+    return [
+      { start: 0, end: DAY, duration: DAY, meaningful: DAY >= minWindow },
+    ];
   }
   return raw
     .map((i) => {
@@ -100,8 +107,12 @@ export function findConflicts(commitments: Commitment[]): Conflict[] {
   const out: Conflict[] = [];
   for (let i = 0; i < valid.length; i++) {
     for (let j = i + 1; j < valid.length; j++) {
-      const minutes = overlapMinutes(commitmentIntervals(valid[i]), commitmentIntervals(valid[j]));
-      if (minutes > 0) out.push({ a: valid[i].name, b: valid[j].name, minutes });
+      const minutes = overlapMinutes(
+        commitmentIntervals(valid[i]),
+        commitmentIntervals(valid[j]),
+      );
+      if (minutes > 0)
+        out.push({ a: valid[i].name, b: valid[j].name, minutes });
     }
   }
   return out;
@@ -112,7 +123,8 @@ export function conflictMinutes(commitments: Commitment[]): number {
   const valid = commitments.filter((c) => spanMinutes(c.start, c.end) > 0);
   const counts = new Array<number>(DAY).fill(0);
   for (const c of valid) {
-    for (const i of commitmentIntervals(c)) for (let m = i.start; m < i.end; m++) counts[m]++;
+    for (const i of commitmentIntervals(c))
+      for (let m = i.start; m < i.end; m++) counts[m]++;
   }
   return counts.reduce((n, v) => n + (v > 1 ? 1 : 0), 0);
 }
@@ -123,11 +135,15 @@ const SEGMENT_PRIORITY: Category[] = ["sleep", "masjid", "work", "other"];
  * Build the full-day picture: contiguous segments that cover exactly 1,440 minutes,
  * free windows, conflicts and summary numbers. Overlaps are never double-counted.
  */
-export function buildTimeline(commitments: Commitment[], minWindow: number): Timeline {
+export function buildTimeline(
+  commitments: Commitment[],
+  minWindow: number,
+): Timeline {
   const valid = commitments.filter((c) => spanMinutes(c.start, c.end) > 0);
   const owners: number[][] = Array.from({ length: DAY }, () => []);
   valid.forEach((c, idx) => {
-    for (const i of commitmentIntervals(c)) for (let m = i.start; m < i.end; m++) owners[m].push(idx);
+    for (const i of commitmentIntervals(c))
+      for (let m = i.start; m < i.end; m++) owners[m].push(idx);
   });
 
   const keyOf = (m: number) => owners[m].join(",");
@@ -144,12 +160,15 @@ export function buildTimeline(commitments: Commitment[], minWindow: number): Tim
       else kind = "conflict";
       // Two commitments of the same category overlapping is still an overlap worth flagging.
       if (idxs.length > 1) kind = "conflict";
-      cats.sort((a, b) => SEGMENT_PRIORITY.indexOf(a) - SEGMENT_PRIORITY.indexOf(b));
+      cats.sort(
+        (a, b) => SEGMENT_PRIORITY.indexOf(a) - SEGMENT_PRIORITY.indexOf(b),
+      );
       raw.push({
         kind,
         start: startMinute,
         end: m,
         duration: m - startMinute,
+        ids: idxs.map((i) => valid[i].id),
         names: idxs.map((i) => valid[i].name),
         categories: cats,
       });
@@ -157,9 +176,11 @@ export function buildTimeline(commitments: Commitment[], minWindow: number): Tim
     }
   }
 
-  // Merge neighbours with identical ownership kind & names, including across midnight.
+  // Merge neighbours with identical ownership, including across midnight.
   const same = (a: Segment, b: Segment) =>
-    a.kind === b.kind && a.names.join("|") === b.names.join("|");
+    a.kind === b.kind &&
+    a.ids.length === b.ids.length &&
+    a.ids.every((id, i) => id === b.ids[i]);
   const merged: Segment[] = [];
   for (const s of raw) {
     const last = merged[merged.length - 1];

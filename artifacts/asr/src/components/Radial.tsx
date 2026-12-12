@@ -8,7 +8,6 @@ const C = 200;
 const R = 144;
 const W = 28;
 const SLICE = 10;
-const DRAW_MS = 1200;
 
 function point(minute: number, r: number): [number, number] {
   const t = (minute / 1440) * Math.PI * 2 - Math.PI / 2;
@@ -24,9 +23,10 @@ function arc(a: number, b: number, r: number): string {
 
 export function segmentLabel(s: Segment): string {
   const range = formatRange(s.start, s.end);
-  if (s.kind === "conflict") return `Overlap: ${s.names.join(" and ")}, ${range}, ${formatDuration(s.duration)}`;
-  const names = s.kind === "free" ? "" : ` (${s.names.join(", ")})`;
-  return `${KIND_LABEL[s.kind]}${names}, ${range}, ${formatDuration(s.duration)}`;
+  if (s.kind === "conflict")
+    return `Overlap: ${s.names.join(" and ")}, ${range}, ${formatDuration(s.duration)}`;
+  const label = s.kind === "free" ? KIND_LABEL.free : s.names.join(", ");
+  return `${label}, ${range}, ${formatDuration(s.duration)}`;
 }
 
 export interface PrayerMark {
@@ -69,24 +69,60 @@ export function Radial({
 
   return (
     <div className="timepiece">
-      <svg viewBox="-24 -14 448 428" role="group" aria-label="24-hour dial of your day. Select a segment for details.">
+      <svg
+        viewBox="-24 -14 448 428"
+        role="group"
+        aria-label="24-hour dial of your day. Select a segment for details."
+      >
         <defs>
           <linearGradient id={`light${uid}`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="var(--dial-free-start)" />
             <stop offset="1" stopColor="var(--dial-free-end)" />
           </linearGradient>
 
-          <pattern id={`hatch${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern
+            id={`hatch${uid}`}
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
             <rect width="6" height="6" fill="var(--dial-hatch-bg)" />
-            <rect width="2.4" height="6" fill="var(--dial-hatch-stripe)" fillOpacity="0.9" />
+            <rect
+              width="2.4"
+              height="6"
+              fill="var(--dial-hatch-stripe)"
+              fillOpacity="0.9"
+            />
           </pattern>
         </defs>
 
         {/* Recessed track and clean inner dial face */}
-        <circle cx={C} cy={C} r={R} fill="none" stroke="var(--dial-track)" strokeWidth={W + 10} />
+        <circle
+          cx={C}
+          cy={C}
+          r={R}
+          fill="none"
+          stroke="var(--dial-track)"
+          strokeWidth={W + 10}
+        />
         <circle cx={C} cy={C} r={inner - 5} fill="var(--dial-lens)" />
-        <circle cx={C} cy={C} r={inner - 5} fill="none" stroke="var(--dial-ring-border)" strokeWidth="1" />
-        <circle cx={C} cy={C} r={outer + 5} fill="none" stroke="var(--dial-ring-border)" strokeWidth="1" />
+        <circle
+          cx={C}
+          cy={C}
+          r={inner - 5}
+          fill="none"
+          stroke="var(--dial-ring-border)"
+          strokeWidth="1"
+        />
+        <circle
+          cx={C}
+          cy={C}
+          r={outer + 5}
+          fill="none"
+          stroke="var(--dial-ring-border)"
+          strokeWidth="1"
+        />
 
         {/* Hour ticks and labels sit inside the ring, leaving the outside for the prayers */}
         {Array.from({ length: 24 }, (_, h) => {
@@ -134,15 +170,22 @@ export function Radial({
             const isHovered = hovered === i;
             const dim = selected !== null && !active && !isHovered;
             const inset = Math.min(1.6, s.duration * 0.1);
-            const full = s.duration >= 1438;
+            const full = s.duration === 1440;
             const a = s.start + inset;
             const b = s.end - inset;
-            const d = full ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}` : arc(a, b, R);
-            const width = active ? W + 7 : isHovered ? W + 4 : isFree ? W + 3 : W - 5;
-            const delay = `${Math.round((s.start / 1440) * DRAW_MS)}ms`;
+            const d = full
+              ? `${arc(0, 720, R)}${arc(720, 1440, R).replace("M", "L")}`
+              : arc(a, b, R);
+            const width = active
+              ? W + 7
+              : isHovered
+                ? W + 4
+                : isFree
+                  ? W + 3
+                  : W - 5;
 
             // Commitments are painted slice by slice in the colour of the sky at that minute.
-            const slices: { d: string; color: string; delay: string }[] = [];
+            const slices: { d: string; color: string }[] = [];
             if (!isFree && !isConflict) {
               const n = Math.max(1, Math.ceil((b - a) / SLICE));
               const step = (b - a) / n;
@@ -152,7 +195,6 @@ export function Radial({
                 slices.push({
                   d: arc(from, to, R),
                   color: skyColorAt(from + step / 2, anchors),
-                  delay: `${Math.round(((from % 1440) / 1440) * DRAW_MS)}ms`,
                 });
               }
             }
@@ -161,13 +203,16 @@ export function Radial({
               <g
                 key={`${s.kind}-${s.start}-${s.end}-${i}`}
                 className="seg-group"
+                data-testid={`button-dial-${s.start}`}
                 tabIndex={0}
                 role="button"
                 aria-pressed={active}
                 aria-label={segmentLabel(s)}
                 onClick={() => onSelect(active ? null : i)}
                 onMouseEnter={() => setHovered(i)}
-                onMouseLeave={() => setHovered((cur) => (cur === i ? null : cur))}
+                onMouseLeave={() =>
+                  setHovered((cur) => (cur === i ? null : cur))
+                }
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
@@ -176,14 +221,23 @@ export function Radial({
                   if (e.key === "Escape") onSelect(null);
                 }}
               >
-                <path d={d} fill="none" stroke="transparent" strokeWidth={W + 26} />
-                <g className="seg" opacity={dim ? 0.3 : isFree ? 1 : active || isHovered ? 1 : 0.9}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={W + 26}
+                />
+                <g
+                  className="seg"
+                  opacity={
+                    dim ? 0.3 : isFree ? 1 : active || isHovered ? 1 : 0.9
+                  }
+                >
                   {isFree || isConflict ? (
                     <>
                       {isFree && (
                         <path
                           className="seg-draw"
-                          style={{ animationDelay: delay }}
                           d={d}
                           fill="none"
                           stroke="var(--dial-free-outline)"
@@ -193,10 +247,11 @@ export function Radial({
                       )}
                       <path
                         className="seg-draw"
-                        style={{ animationDelay: delay }}
                         d={d}
                         fill="none"
-                        stroke={isConflict ? `url(#hatch${uid})` : `url(#light${uid})`}
+                        stroke={
+                          isConflict ? `url(#hatch${uid})` : `url(#light${uid})`
+                        }
                         strokeLinecap="butt"
                         strokeWidth={width}
                       />
@@ -206,7 +261,6 @@ export function Radial({
                       <path
                         key={k}
                         className="seg-draw"
-                        style={{ animationDelay: sl.delay }}
                         d={sl.d}
                         fill="none"
                         stroke={sl.color}
@@ -216,7 +270,13 @@ export function Radial({
                     ))
                   )}
                 </g>
-                <path className="seg-focus" d={d} strokeLinecap="butt" strokeWidth={W + 12} />
+                <path d={d} stroke="transparent" strokeWidth={54} fill="none" />
+                <path
+                  className="seg-focus"
+                  d={d}
+                  strokeLinecap="butt"
+                  strokeWidth={W + 12}
+                />
               </g>
             );
           })}
@@ -230,11 +290,20 @@ export function Radial({
             const [lx, ly] = point(p.minute, outer + 16);
             const cos = Math.cos((p.minute / 1440) * Math.PI * 2 - Math.PI / 2);
             const sin = Math.sin((p.minute / 1440) * Math.PI * 2 - Math.PI / 2);
-            const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
+            const anchor =
+              cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
             const dy = sin > 0.6 ? 10 : sin < -0.6 ? -2 : 4;
             return (
               <g key={p.name}>
-                <line x1={ax} y1={ay} x2={bx} y2={by} stroke="var(--dial-prayer-tick)" strokeOpacity="0.95" strokeWidth="1.4" />
+                <line
+                  x1={ax}
+                  y1={ay}
+                  x2={bx}
+                  y2={by}
+                  stroke="var(--dial-prayer-tick)"
+                  strokeOpacity="0.95"
+                  strokeWidth="1.4"
+                />
                 <text
                   x={lx}
                   y={ly + dy}
@@ -255,9 +324,16 @@ export function Radial({
         {/* Current time: a crisp indicator hand */}
         {hasNow && (
           <g className="now-hand" pointerEvents="none">
-            <circle className="now-pulse" cx={hx2} cy={hy2} r="8" fill="var(--dial-now)" />
             <g>
-              <line x1={hx1} y1={hy1} x2={hx2} y2={hy2} stroke="var(--dial-now)" strokeWidth="2.2" strokeLinecap="round" />
+              <line
+                x1={hx1}
+                y1={hy1}
+                x2={hx2}
+                y2={hy2}
+                stroke="var(--dial-now)"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
               <circle cx={hx2} cy={hy2} r="3.8" fill="var(--dial-now)">
                 <title>Now</title>
               </circle>

@@ -259,7 +259,7 @@ test("dayThemeVars maintains at least 4.5:1 WCAG contrast across all 24 hours (i
   const bgTokens = ["--bg-top", "--bg-mid", "--bg-bottom"] as const;
   const textTokens = ["--text", "--text-2", "--text-3", "--light", "--sand-glow"] as const;
 
-  for (let minute = 0; minute < 1440; minute += 5) {
+  for (let minute = 0; minute < 1440; minute++) {
     const { vars } = dayThemeVars(minute, DEFAULT_ANCHORS);
     for (const bgToken of bgTokens) {
       const bg = parseRgb(vars[bgToken]);
