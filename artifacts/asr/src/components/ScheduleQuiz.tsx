@@ -1,3 +1,4 @@
+import { RoutineSteps } from "./RoutineSteps";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CityPicker } from "./CityPicker";
@@ -11,18 +12,13 @@ import {
 } from "../engine/prayers";
 import {
   buildScheduleFromQuiz,
+  restoreMorning,
   defaultQuizAnswers,
   detectWorkOverlaps,
   type QuizAnswers,
 } from "../engine/quiz";
 import { buildTimeline } from "../engine/schedule";
-import {
-  formatCompact,
-  formatTime,
-  mod,
-  parseClock,
-  toClock,
-} from "../engine/time";
+import { formatCompact, formatTime, mod } from "../engine/time";
 import type {
   Commitment,
   JuristicSchool,
@@ -71,7 +67,7 @@ const STEPS = [
     label: "Afternoon & Iftar",
     caption: "Evening",
     icon: "sunset",
-    title: "How do you plan your evening?",
+    title: "What’s your evening like?",
   },
   {
     id: "night",
@@ -127,7 +123,9 @@ export function ScheduleQuiz({
   );
 
   const [answers, setAnswers] = useState<QuizAnswers>(() =>
-    initialAnswers ? { ...initialAnswers } : defaultQuizAnswers(prayers),
+    initialAnswers
+      ? restoreMorning(initialAnswers, prayers)
+      : defaultQuizAnswers(prayers),
   );
 
   const workOverlaps = useMemo(
@@ -136,7 +134,7 @@ export function ScheduleQuiz({
   );
 
   const patchAnswers = (patch: Partial<QuizAnswers>) =>
-    setAnswers((cur) => ({ ...cur, ...patch }));
+    setAnswers((cur) => restoreMorning({ ...cur, ...patch }, prayers));
 
   const goToStep = (next: number) => {
     if (step === next) return;
@@ -150,12 +148,8 @@ export function ScheduleQuiz({
     duration = answers.prayerDuration,
   ) => {
     setAnswers((cur) => ({
-      ...cur,
+      ...restoreMorning(cur, next),
       prayerDuration: duration,
-      wakeUp:
-        cur.wakeUp === mod(prayers.Fajr - cur.suhoorDuration)
-          ? mod(next.Fajr - cur.suhoorDuration)
-          : cur.wakeUp,
       napStart:
         cur.napStart === mod(prayers.Dhuhr + cur.prayerDuration + 45)
           ? mod(next.Dhuhr + duration + 45)
@@ -405,342 +399,15 @@ export function ScheduleQuiz({
             </>
           )}
 
-          {/* STEP 2: PRE-DAWN & MORNING */}
-          {step === 1 && (
-            <>
-              <div className="quiz-row">
-                <span className="quiz-label">
-                  Suhoor <span>Fajr {formatTime(prayers.Fajr)}</span>
-                </span>
-                <div className="quiz-choices">
-                  {[0, 30, 45, 60].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`quiz-choice ${answers.suhoorDuration === m ? "active" : ""}`}
-                      aria-pressed={answers.suhoorDuration === m}
-                      onClick={() =>
-                        patchAnswers({
-                          suhoorDuration: m,
-                          wakeUp:
-                            answers.wakeUp ===
-                            mod(prayers.Fajr - answers.suhoorDuration)
-                              ? mod(prayers.Fajr - m)
-                              : answers.wakeUp,
-                        })
-                      }
-                    >
-                      {m === 0 ? "Skip" : `${m} min`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="quiz-row">
-                <label className="quiz-label" htmlFor="q-wake">
-                  Wake up
-                </label>
-                <input
-                  id="q-wake"
-                  className="quiz-bare-time"
-                  type="time"
-                  value={toClock(answers.wakeUp)}
-                  onChange={(e) => {
-                    const parsed = parseClock(e.target.value);
-                    if (parsed !== null) patchAnswers({ wakeUp: parsed });
-                  }}
-                />
-              </div>
-            </>
-          )}
-
-          {/* STEP 3: WORK & MIDDAY */}
-          {step === 2 && (
-            <>
-              <div className="quiz-row">
-                <div className="quiz-choices" role="group" aria-label="Work">
-                  <button
-                    type="button"
-                    className={`quiz-choice ${answers.hasWork ? "active" : ""}`}
-                    aria-pressed={answers.hasWork}
-                    onClick={() => patchAnswers({ hasWork: true })}
-                  >
-                    Workday
-                  </button>
-                  <button
-                    type="button"
-                    className={`quiz-choice ${!answers.hasWork ? "active" : ""}`}
-                    aria-pressed={!answers.hasWork}
-                    onClick={() => patchAnswers({ hasWork: false })}
-                  >
-                    Day off
-                  </button>
-                </div>
-              </div>
-
-              {answers.hasWork && (
-                <>
-                  <div className="quiz-time-pair">
-                    <div className="quiz-row">
-                      <label className="quiz-label" htmlFor="q-work-start">
-                        From
-                      </label>
-                      <input
-                        id="q-work-start"
-                        className="quiz-bare-time"
-                        type="time"
-                        value={toClock(answers.workStart)}
-                        onChange={(e) => {
-                          const parsed = parseClock(e.target.value);
-                          if (parsed !== null)
-                            patchAnswers({ workStart: parsed });
-                        }}
-                      />
-                    </div>
-                    <div className="quiz-row">
-                      <label className="quiz-label" htmlFor="q-work-end">
-                        To
-                      </label>
-                      <input
-                        id="q-work-end"
-                        className="quiz-bare-time"
-                        type="time"
-                        value={toClock(answers.workEnd)}
-                        onChange={(e) => {
-                          const parsed = parseClock(e.target.value);
-                          if (parsed !== null)
-                            patchAnswers({ workEnd: parsed });
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="quiz-row">
-                    <span className="quiz-label">Commute each way</span>
-                    <div className="quiz-choices travel">
-                      {(
-                        [
-                          { label: "Work from home", minutes: 0 },
-                          { label: "15 min", minutes: 15 },
-                          { label: "30 min", minutes: 30 },
-                          ...(initialAnswers?.commuteMinutes === 45
-                            ? [{ label: "45 min", minutes: 45 }]
-                            : []),
-                          { label: "1 hr", minutes: 60 },
-                          { label: "1.5 hrs", minutes: 90 },
-                        ] as const
-                      ).map((opt) => {
-                        const selected =
-                          opt.minutes === 0
-                            ? !answers.hasCommute
-                            : answers.hasCommute &&
-                              answers.commuteMinutes === opt.minutes;
-                        return (
-                          <button
-                            data-testid={`button-commute-${opt.minutes}`}
-                            key={opt.minutes}
-                            type="button"
-                            className={`quiz-choice ${selected ? "active" : ""}`}
-                            aria-pressed={selected}
-                            onClick={() =>
-                              patchAnswers(
-                                opt.minutes === 0
-                                  ? { hasCommute: false, commuteMinutes: 0 }
-                                  : {
-                                      hasCommute: true,
-                                      commuteMinutes: opt.minutes,
-                                    },
-                              )
-                            }
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {workOverlaps.length > 0 && (
-                    <div className="quiz-flags" role="status">
-                      {workOverlaps.map((flag) => (
-                        <p key={flag.kind} className="quiz-flag">
-                          Work overlaps with {flag.label} (
-                          {formatTime(flag.windowStart)} –{" "}
-                          {formatTime(flag.windowEnd)}).
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-
-              <div className="quiz-row">
-                <span className="quiz-label">Midday nap</span>
-                <div className="quiz-choices">
-                  <button
-                    type="button"
-                    className={`quiz-choice ${!answers.hasNap ? "active" : ""}`}
-                    aria-pressed={!answers.hasNap}
-                    onClick={() => patchAnswers({ hasNap: false })}
-                  >
-                    None
-                  </button>
-                  {[30, 60, 90].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`quiz-choice ${answers.hasNap && answers.napDuration === m ? "active" : ""}`}
-                      aria-pressed={answers.hasNap && answers.napDuration === m}
-                      onClick={() =>
-                        patchAnswers({ hasNap: true, napDuration: m })
-                      }
-                    >
-                      {m} min
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {answers.hasNap && (
-                <div className="quiz-row">
-                  <label className="quiz-label" htmlFor="q-nap-start">
-                    Nap starts
-                  </label>
-                  <input
-                    id="q-nap-start"
-                    className="quiz-bare-time"
-                    type="time"
-                    value={toClock(answers.napStart)}
-                    onChange={(e) => {
-                      const parsed = parseClock(e.target.value);
-                      if (parsed !== null) patchAnswers({ napStart: parsed });
-                    }}
-                  />
-                </div>
-              )}
-            </>
-          )}
-
-          {/* STEP 4: AFTERNOON & IFTAR */}
-          {step === 3 && (
-            <>
-              <div className="quiz-row">
-                <span className="quiz-label">Workout</span>
-                <div className="quiz-choices">
-                  <button
-                    type="button"
-                    className={`quiz-choice ${!answers.hasWorkout ? "active" : ""}`}
-                    aria-pressed={!answers.hasWorkout}
-                    onClick={() => patchAnswers({ hasWorkout: false })}
-                  >
-                    None
-                  </button>
-                  {[30, 45, 60].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`quiz-choice ${answers.hasWorkout && answers.workoutDuration === m ? "active" : ""}`}
-                      aria-pressed={
-                        answers.hasWorkout && answers.workoutDuration === m
-                      }
-                      onClick={() =>
-                        patchAnswers({ hasWorkout: true, workoutDuration: m })
-                      }
-                    >
-                      {m} min
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {answers.hasWorkout && (
-                <div className="quiz-row">
-                  <label className="quiz-label" htmlFor="q-wo-start">
-                    Workout starts
-                  </label>
-                  <input
-                    id="q-wo-start"
-                    className="quiz-bare-time"
-                    type="time"
-                    value={toClock(answers.workoutStart)}
-                    onChange={(e) => {
-                      const parsed = parseClock(e.target.value);
-                      if (parsed !== null)
-                        patchAnswers({ workoutStart: parsed });
-                    }}
-                  />
-                </div>
-              )}
-
-              <div className="quiz-row">
-                <span className="quiz-label">
-                  Iftar <span>Maghrib {formatTime(prayers.Maghrib)}</span>
-                </span>
-                <div className="quiz-choices">
-                  {[30, 45, 60].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`quiz-choice ${answers.iftarDuration === m ? "active" : ""}`}
-                      aria-pressed={answers.iftarDuration === m}
-                      onClick={() => patchAnswers({ iftarDuration: m })}
-                    >
-                      {m} min
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* STEP 5: NIGHT & SLEEP */}
-          {step === 4 && (
-            <>
-              <div className="quiz-row">
-                <span className="quiz-label">
-                  Taraweeh <span>Isha {formatTime(prayers.Isha)}</span>
-                </span>
-                <div className="quiz-choices">
-                  {[0, 45, 60, 75, 90].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`quiz-choice ${answers.taraweehDuration === m ? "active" : ""}`}
-                      aria-pressed={answers.taraweehDuration === m}
-                      onClick={() => patchAnswers({ taraweehDuration: m })}
-                    >
-                      {m === 0 ? "Skip" : `${m} min`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="quiz-row">
-                <label className="quiz-label" htmlFor="q-bed">
-                  Bedtime
-                </label>
-                <input
-                  id="q-bed"
-                  className="quiz-bare-time"
-                  type="time"
-                  value={toClock(answers.bedtime)}
-                  onChange={(e) => {
-                    const parsed = parseClock(e.target.value);
-                    if (parsed !== null) patchAnswers({ bedtime: parsed });
-                  }}
-                />
-              </div>
-
-              {previewTimeline.conflicts.length > 0 && (
-                <div className="quiz-flags" role="status">
-                  {previewTimeline.conflicts.map((c, i) => (
-                    <p className="quiz-flag" key={i}>
-                      {c.a} and {c.b} overlap by {formatCompact(c.minutes)}.
-                    </p>
-                  ))}
-                </div>
-              )}
-            </>
+          {step > 0 && (
+            <RoutineSteps
+              step={step}
+              a={answers}
+              p={prayers}
+              patch={patchAnswers}
+              workOverlaps={workOverlaps}
+              conflicts={previewTimeline.conflicts}
+            />
           )}
         </div>
         <div className="quiz-footer">
@@ -786,12 +453,14 @@ export function ScheduleQuiz({
         />
       )}
       {step > 0 && (
-        <div
+        <details
+          key={step}
+          open={step === 4}
           className="quiz-live-preview"
           aria-live="polite"
           data-testid="status-day-estimate"
         >
-          <div className="quiz-live-head">
+          <summary className="quiz-live-head">
             <span className="sr-only">
               {step === 4 ? "Your day" : "Day estimate"}
             </span>
@@ -803,7 +472,8 @@ export function ScheduleQuiz({
               <strong>{formatCompact(previewTimeline.sleepMinutes)}</strong>{" "}
               sleep
             </span>
-          </div>
+            <ControlIcon name="chevron" />
+          </summary>
           <svg
             className="quiz-live-bar"
             viewBox="0 0 1440 16"
@@ -851,7 +521,7 @@ export function ScheduleQuiz({
               />
             ))}
           </svg>
-        </div>
+        </details>
       )}
     </div>
   );

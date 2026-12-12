@@ -140,3 +140,34 @@
  .location-step .quiz-body { gap:20px; }
  .location-step #prayer-controls { padding-top:8px; gap:12px; }
 }
+
+/* Routine questions */
+.routine-option summary,.quiz-live-head,.routine-info,.wake-mode { display:flex; align-items:center; justify-content:space-between; min-height:46px; gap:8px; flex-wrap:wrap; font-size:16px; }
+.routine-option summary,.quiz-live-head { list-style:none; cursor:pointer; }
+.routine-option summary::-webkit-details-marker,.quiz-live-head::-webkit-details-marker { display:none; }
+.routine-option summary span,.routine-info span,.routine-note,.wake-mode { color:var(--text-2); font-size:15px; }
+.routine-option summary span { display:flex; gap:6px; align-items:center; margin-left:auto; }
+.routine-option .control-icon,.quiz-live-head .control-icon { width:16px; transition:transform .18s; }
+details[open]>summary .control-icon { transform:rotate(180deg); }
+.routine-fields { display:grid; gap:16px; padding-block:12px; animation:enter .18s var(--ease-out); }
+.routine-option .quiz-choices:has(>:nth-child(6)) { grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-flow:row; }
+.routine-option .quiz-choices:has(>:nth-child(6)) button { grid-column:auto; }
+.routine-time { display:grid; gap:6px; min-width:0; }
+.routine-primary .quiz-bare-time,.routine-highlight { background:none; padding:0; color:var(--sand-glow); font-size:clamp(23px,6vw,30px); font-weight:500; letter-spacing:-.035em; }
+.routine-primary .quiz-bare-time { cursor:pointer; font-size:32px; border-radius:0; }
+.routine-primary input::-webkit-calendar-picker-indicator { font-size:18px; cursor:pointer; opacity:.7; }
+.routine-note { margin-top:6px; }
+.wake-mode button { color:var(--sand-glow); min-height:44px; font-size:14px; }
+.quiz-screen:not(.location-step) .quiz-body { gap:18px; }
+.quiz-live-head { color:var(--text-2); }
+@media(max-width:859px){
+ .quiz-screen:not(.location-step) .quiz-intro { padding-top:clamp(28px,8dvh,88px); }
+ .quiz-screen:not(.location-step) .quiz-footer { position:static; background:none; padding-bottom:max(20px,var(--safe-bottom)); }
+ .quiz-screen:not(.location-step) .quiz-body { gap:14px; }
+ .quiz-time-pair { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .quiz-time-pair input { font-size:15px; }
+}
+@media(max-width:374px){
+ .quiz-time-pair input { font-size:14px; padding:0 2px; }
+ .routine-option summary,.routine-info,.routine-option summary span,.routine-note,.routine-info span { font-size:14px; }
+}

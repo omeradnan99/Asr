@@ -7,7 +7,11 @@ import { defaultState, parseState } from "./store";
 import { compareDays } from "./engine/comparison";
 import { commuteLength, saveEntry } from "./engine/edit";
 import { refineSchedule } from "./engine/optimizer";
-import { buildScheduleFromQuiz, defaultQuizAnswers } from "./engine/quiz";
+import {
+  buildScheduleFromQuiz,
+  defaultQuizAnswers,
+  restoreMorning,
+} from "./engine/quiz";
 import { DEFAULT_ANCHORS } from "./sky";
 import { Today } from "./screens/Today";
 import { Ribbon } from "./components/Ribbon";
@@ -183,5 +187,43 @@ test("location opens with saved preferences summarized and the day preview defer
   assert.doesNotMatch(
     html,
     /status-day-estimate|button-detect-city|quiz-steps/,
+  );
+});
+
+test("automatic wake follows Suhoor, Fajr and midnight while custom times survive saving", () => {
+  const prayers = {
+    Fajr: 345,
+    Dhuhr: 720,
+    Asr: 900,
+    Maghrib: 1050,
+    Isha: 1160,
+  };
+  const initial = defaultQuizAnswers(prayers);
+  const earlier = restoreMorning({ ...initial, suhoorDuration: 60 }, prayers);
+  assert.equal(earlier.wakeUp, 285);
+  assert.equal(
+    restoreMorning({ ...earlier, suhoorDuration: 0 }, prayers).wakeUp,
+    345,
+  );
+  assert.equal(restoreMorning(earlier, { ...prayers, Fajr: 30 }).wakeUp, 1410);
+  const manual = { ...initial, autoWake: false };
+  const saved = parseState(
+    JSON.stringify({ ...defaultState(), quizAnswers: manual }),
+  ).quizAnswers!;
+  const moved = restoreMorning(saved, { ...prayers, Fajr: 390 });
+  assert.equal(moved.wakeUp, 300);
+  assert.equal(
+    buildScheduleFromQuiz(moved, prayers).find((c) => c.name === "Sleep")?.end,
+    300,
+  );
+  assert.equal(
+    restoreMorning({ ...moved, autoWake: true }, { ...prayers, Fajr: 390 })
+      .wakeUp,
+    345,
+  );
+  assert.equal(
+    restoreMorning({ ...manual, autoWake: undefined, wakeUp: 240 }, prayers)
+      .autoWake,
+    false,
   );
 });

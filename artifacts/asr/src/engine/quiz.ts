@@ -21,6 +21,8 @@ export interface QuizAnswers {
   suhoorDuration: number;
   /** Wake up time in minutes after midnight (defaults to Suhoor start). */
   wakeUp: number;
+  /** Missing only on legacy schedules, before users could explicitly link to Fajr. */
+  autoWake?: boolean;
   /** Bedtime in minutes after midnight. */
   bedtime: number;
   /** Whether the user has Work scheduled */
@@ -52,6 +54,16 @@ export interface WorkOverlapFlag {
   windowEnd: number;
 }
 
+export function morningStart(prayers: PrayerTimes, minutes: number) {
+  return mod(prayers.Fajr - minutes);
+}
+
+export function restoreMorning(a: QuizAnswers, prayers: PrayerTimes): QuizAnswers {
+  const start = morningStart(prayers, a.suhoorDuration);
+  const autoWake = a.autoWake ?? (a.wakeUp === start);
+  return { ...a, autoWake, wakeUp: autoWake ? start : a.wakeUp };
+}
+
 export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
   const prayerDuration = 15;
   const suhoorDuration = 45;
@@ -62,6 +74,7 @@ export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
     prayerDuration,
     suhoorDuration,
     wakeUp,
+    autoWake: true,
     bedtime: 22 * 60 + 30,
     hasWork: true,
     workStart: 8 * 60 + 30,
