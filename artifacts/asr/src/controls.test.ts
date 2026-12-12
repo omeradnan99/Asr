@@ -32,7 +32,7 @@ test("both navigation destinations keep their names and exactly one current stat
   }
 });
 
-test("setup icons expose every step name while showing only the current caption", () => {
+test("setup menu displays every step name and marks the current step", () => {
   const steps = [
     { id: "location", label: "Location", caption: "Location", icon: "location" },
     { id: "morning", label: "Pre-dawn", caption: "Morning", icon: "sunrise" },
@@ -45,8 +45,7 @@ test("setup icons expose every step name while showing only the current caption"
     assert.equal((html.match(/<button\b/g) ?? []).length, 5);
     assert.equal((html.match(/aria-label="Step \d:/g) ?? []).length, 5);
     assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1);
-    const captions = Array.from(html.matchAll(/class="quiz-step-caption" aria-hidden="true">([^<]*)<\/span>/g));
-    assert.deepEqual(captions.map((caption) => caption[1]).filter(Boolean), [steps[current].caption]);
+    for (const step of steps) assert.ok(html.includes(`</span>${step.label.replace("&", "&amp;")}</button>`));
     assert.ok(!html.includes('role="tablist"'));
     assert.ok(!html.includes("quiz-step-dot"));
   }

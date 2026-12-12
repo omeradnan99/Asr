@@ -30,9 +30,7 @@ export function SetupSteps({ steps, current, onSelect }: Props) {
           <span className="quiz-step-glyph">
             <ControlIcon name={step.icon} />
           </span>
-          <span className="quiz-step-caption" aria-hidden="true">
-            {index === current ? step.caption : null}
-          </span>
+          {step.label}
         </button>
       ))}
     </nav>

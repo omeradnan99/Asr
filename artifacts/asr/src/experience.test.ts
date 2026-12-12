@@ -168,3 +168,20 @@ test("unlinked commute immediately before work is not deleted by work edits", ()
   const commute = { ...work("independent", 355, 400), name: "Commute" };
   assert.deepEqual(saveEntry([commute, shift], shift, null), [commute, shift]);
 });
+
+test("location opens with saved preferences summarized and the day preview deferred", () => {
+  const html = renderToStaticMarkup(
+    createElement(ScheduleQuiz, {
+      settings: { ...defaultState().settings, juristicSchool: "hanafi" },
+      replacing: true,
+      onComplete: noop,
+    }),
+  );
+  assert.match(html, /Hanafi · 15 min/);
+  assert.match(html, /aria-expanded="false" aria-controls="prayer-controls"/);
+  assert.equal((html.match(/class="quiz-prayer-item"/g) ?? []).length, 5);
+  assert.doesNotMatch(
+    html,
+    /status-day-estimate|button-detect-city|quiz-steps/,
+  );
+});

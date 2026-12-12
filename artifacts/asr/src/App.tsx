@@ -57,6 +57,7 @@ export default function App() {
     defaultStart?: number;
     defaultEnd?: number;
   } | null>(null);
+  const [stepSlot, setStepSlot] = useState<HTMLDivElement | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
 
   const setView = useCallback((v: View) => {
@@ -163,6 +164,7 @@ export default function App() {
             <ControlIcon name="mark" />
             <span className="brand-mark">Asr</span>
           </button>
+          {showOnboarding && <div className="step-slot" ref={setStepSlot} />}
           {showOnboarding ? (
             <button
               type="button"
@@ -170,8 +172,7 @@ export default function App() {
               onClick={() => setView(view)}
               data-testid="button-skip-setup"
             >
-              {view === "plan" ? "Back to timeline" : "Skip for now"}
-              <ControlIcon name="arrow" />
+              {view === "plan" ? "Close" : "Skip"}
             </button>
           ) : (
             <button
@@ -198,6 +199,7 @@ export default function App() {
       <main className="app" id="main" tabIndex={-1}>
         {showOnboarding ? (
           <ScheduleQuiz
+            stepSlot={stepSlot}
             settings={state.settings}
             initialAnswers={state.quizAnswers}
             replacing={!state.isExample}

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Confirm } from "./Modal";
+import { createPortal } from "react-dom";
+import { CityPicker } from "./CityPicker";
+import { Confirm, Modal } from "./Modal";
 import { ControlIcon } from "./ControlIcon";
 import { SetupSteps } from "./SetupSteps";
 import {
   CITIES,
   calculatePrayerTimes,
-  defaultMethodForCoords,
-  nearestCityLabel,
   type PrayerTimes,
 } from "../engine/prayers";
 import {
@@ -33,6 +33,7 @@ import type {
 import { anchorsFromPrayers, skyColorAt } from "../sky";
 
 interface Props {
+  stepSlot?: HTMLElement | null;
   settings: Settings;
   initialAnswers?: QuizAnswers;
   replacing: boolean;
@@ -82,6 +83,7 @@ const STEPS = [
 ] as const;
 
 export function ScheduleQuiz({
+  stepSlot,
   settings,
   initialAnswers,
   replacing,
@@ -90,7 +92,10 @@ export function ScheduleQuiz({
   const [step, setStep] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const geoRequest = useRef(0);
+  const [menu, setMenu] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
   const changedStep = useRef(false);
   useEffect(() => {
     if (!changedStep.current) return;
@@ -109,9 +114,6 @@ export function ScheduleQuiz({
   );
   const [method, setMethod] = useState<PrayerMethod>(settings.prayerMethod);
   const [school, setSchool] = useState<JuristicSchool>(settings.juristicSchool);
-  const [geoStatus, setGeoStatus] = useState<string>("");
-  const [geoLoading, setGeoLoading] = useState(false);
-
   const prayers: PrayerTimes = useMemo(
     () =>
       calculatePrayerTimes({
@@ -172,64 +174,13 @@ export function ScheduleQuiz({
     );
   };
 
-  const handleUseLocation = () => {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGeoStatus("Location unavailable here — pick a city instead.");
-      return;
-    }
-    const request = ++geoRequest.current;
-    setGeoLoading(true);
-    setGeoStatus("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        if (request !== geoRequest.current) return;
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const label = nearestCityLabel(lat, lng);
-        const nextMethod = defaultMethodForCoords(lat, lng);
-        const nextPrayers = calculatePrayerTimes({
-          lat,
-          lng,
-          method: nextMethod,
-          school,
-        });
-        setLocation({ label, lat, lng });
-        setMethod(nextMethod);
-        updateSuggestions(nextPrayers);
-        setGeoStatus(`Located near ${label}`);
-        setGeoLoading(false);
-      },
-      () => {
-        if (request !== geoRequest.current) return;
-        setGeoStatus("Could not access location — choose a city instead.");
-        setGeoLoading(false);
-      },
-      { timeout: 8000 },
+  function selectLocation(next: UserLocation, nextMethod: PrayerMethod) {
+    setLocation(next);
+    setMethod(nextMethod);
+    updateSuggestions(
+      calculatePrayerTimes({ ...next, method: nextMethod, school }),
     );
-  };
-
-  const handleSelectCity = (label: string) => {
-    const found = CITIES.find((c) => c.label === label);
-    if (!found) return;
-    geoRequest.current++;
-    setGeoLoading(false);
-    const nextPrayers = calculatePrayerTimes({
-      lat: found.lat,
-      lng: found.lng,
-      tz: found.tz,
-      method: found.defaultMethod,
-      school,
-    });
-    setLocation({
-      label: found.label,
-      lat: found.lat,
-      lng: found.lng,
-      tz: found.tz,
-    });
-    setMethod(found.defaultMethod);
-    setGeoStatus("");
-    updateSuggestions(nextPrayers);
-  };
+  }
 
   const previewCommitments = useMemo(
     () => buildScheduleFromQuiz(answers, prayers),
@@ -290,9 +241,51 @@ export function ScheduleQuiz({
     );
 
   return (
-    <div className="screen quiz-screen">
+    <div className={`screen quiz-screen ${step === 0 ? "location-step" : ""}`}>
+      {stepSlot &&
+        createPortal(
+          <button
+            className="setup-progress"
+            aria-haspopup="dialog"
+            aria-expanded={menu}
+            aria-label={`Setup steps: ${step + 1} of ${STEPS.length}`}
+            onClick={(e) => {
+              e.currentTarget.focus();
+              setMenu(true);
+            }}
+          >
+            {step + 1} of {STEPS.length}
+            <ControlIcon name="chevron" />
+          </button>,
+          stepSlot,
+        )}
+      {menu && (
+        <Modal
+          titleId="steps-title"
+          className="setup-sheet"
+          onClose={() => {
+            setMenu(false);
+          }}
+        >
+          <div className="sheet-header">
+            <h2 className="sheet-title" id="steps-title">
+              Setup steps
+            </h2>
+            <button className="quiz-skip" onClick={() => setMenu(false)}>
+              Close
+            </button>
+          </div>
+          <SetupSteps
+            steps={STEPS}
+            current={step}
+            onSelect={(i) => {
+              setMenu(false);
+              goToStep(i);
+            }}
+          />
+        </Modal>
+      )}
       <div className="quiz-intro">
-        <SetupSteps steps={STEPS} current={step} onSelect={goToStep} />
         <div className="quiz-head" key={curStep.id}>
           <span className="sr-only" data-testid="text-setup-progress">
             Step {step + 1} of {STEPS.length} <span aria-hidden="true">·</span>{" "}
@@ -302,125 +295,112 @@ export function ScheduleQuiz({
             {curStep.title}
           </h1>
         </div>
+        {step === 0 && (
+          <>
+            <button
+              className="city-trigger"
+              data-testid="select-city"
+              aria-haspopup="dialog"
+              aria-expanded={picker}
+              onClick={(e) => {
+                e.currentTarget.focus();
+                setPicker(true);
+              }}
+            >
+              <span>{location.label}</span>
+              <ControlIcon name="chevron" />
+            </button>
+            {picker && (
+              <CityPicker
+                current={location}
+                onChoose={selectLocation}
+                onDismiss={() => setPicker(false)}
+              />
+            )}
+          </>
+        )}
       </div>
       <div className="quiz-stage">
         <div className="quiz-body" key={curStep.id}>
           {/* STEP 1: LOCATION & PRAYER TIMES */}
           {step === 0 && (
             <>
-              <div className="quiz-row quiz-city">
-                <div className="city-input">
-                  <ControlIcon name="location" />
-                  <select
-                    id="q-city"
-                    data-testid="select-city"
-                    className="quiz-bare-select"
-                    aria-label="Choose a city"
-                    value={
-                      CITIES.some((c) => c.label === location.label)
-                        ? location.label
-                        : ""
-                    }
-                    onChange={(e) => handleSelectCity(e.target.value)}
-                  >
-                    {!CITIES.some((c) => c.label === location.label) && (
-                      <option value="">{location.label}</option>
-                    )}
-                    {CITIES.map((c) => (
-                      <option key={c.label} value={c.label}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ControlIcon name="chevron" />
-                </div>
-                <button
-                  type="button"
-                  className="quiz-text-action"
-                  data-testid="button-detect-city"
-                  onClick={handleUseLocation}
-                  disabled={geoLoading}
-                >
-                  <ControlIcon name="locate" />
-                  <span>{geoLoading ? "Finding…" : "Use my location"}</span>
-                </button>
-                {geoStatus && (
-                  <p role="status" className="quiz-hint">
-                    {geoStatus}
-                  </p>
-                )}
-              </div>
-
-              <div className="quiz-row">
-                <span className="quiz-label">Asr calculation</span>
-                <div className="quiz-choices">
-                  <button
-                    type="button"
-                    className={`quiz-choice ${school === "standard" ? "active" : ""}`}
-                    aria-pressed={school === "standard"}
-                    disabled={geoLoading}
-                    onClick={() => changeSchool("standard")}
-                  >
-                    Standard
-                  </button>
-                  <button
-                    type="button"
-                    className={`quiz-choice ${school === "hanafi" ? "active" : ""}`}
-                    aria-pressed={school === "hanafi"}
-                    disabled={geoLoading}
-                    onClick={() => changeSchool("hanafi")}
-                  >
-                    Hanafi
-                  </button>
-                </div>
-              </div>
-
-              <div className="quiz-row">
-                <span className="quiz-label">Time per prayer</span>
-                <div className="quiz-choices">
-                  {[10, 15, 20, 30].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`quiz-choice ${answers.prayerDuration === m ? "active" : ""}`}
-                      aria-pressed={answers.prayerDuration === m}
-                      data-testid={`button-prayer-${m}`}
-                      disabled={geoLoading}
-                      onClick={() => updateSuggestions(prayers, m)}
-                    >
-                      {m} min
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div
                 className="quiz-prayers"
+                role="group"
                 aria-label="Calculated prayer times"
+                aria-live="polite"
               >
                 {(["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const).map(
-                  (name) => (
-                    <div key={name} className="quiz-prayer-item">
-                      <ControlIcon
-                        name={
-                          (
-                            {
-                              Fajr: "dawn",
-                              Dhuhr: "sun",
-                              Asr: "afternoon",
-                              Maghrib: "sunset",
-                              Isha: "moon",
-                            } as const
-                          )[name]
-                        }
-                      />
-                      <span className="quiz-prayer-name">{name}</span>
-                      <span className="quiz-prayer-time">
-                        {formatTime(prayers[name])}
-                      </span>
-                    </div>
-                  ),
+                  (name) => {
+                    const [time, period] = formatTime(prayers[name]).split(" ");
+                    return (
+                      <div key={name} className="quiz-prayer-item">
+                        <span>{name}</span>
+                        <strong>{time}</strong>
+                        <small>{period}</small>
+                      </div>
+                    );
+                  },
                 )}
+              </div>
+              <div className="prayer-options">
+                <button
+                  className="prayer-trigger"
+                  aria-expanded={expanded}
+                  aria-controls="prayer-controls"
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  Prayer settings
+                  <span>
+                    {school === "hanafi" ? "Hanafi" : "Standard"} ·{" "}
+                    {answers.prayerDuration} min <ControlIcon name="chevron" />
+                  </span>
+                </button>
+                <div hidden={!expanded} id="prayer-controls">
+                  <div className="quiz-row">
+                    <span className="quiz-label">Asr calculation</span>
+                    <div className="quiz-choices">
+                      <button
+                        type="button"
+                        className={`quiz-choice ${school === "standard" ? "active" : ""}`}
+                        aria-pressed={school === "standard"}
+
+                        onClick={() => changeSchool("standard")}
+                      >
+                        Standard
+                      </button>
+                      <button
+                        type="button"
+                        className={`quiz-choice ${school === "hanafi" ? "active" : ""}`}
+                        aria-pressed={school === "hanafi"}
+
+                        onClick={() => changeSchool("hanafi")}
+                      >
+                        Hanafi
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="quiz-row">
+                    <span className="quiz-label">Time per prayer</span>
+                    <div className="quiz-choices">
+                      {[10, 15, 20, 30].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          className={`quiz-choice ${answers.prayerDuration === m ? "active" : ""}`}
+                          aria-pressed={answers.prayerDuration === m}
+                          data-testid={`button-prayer-${m}`}
+
+                          onClick={() => updateSuggestions(prayers, m)}
+                        >
+                          {m} min
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             </>
           )}
@@ -778,7 +758,7 @@ export function ScheduleQuiz({
             type="button"
             className="quiz-nav-next"
             data-testid="button-next"
-            disabled={geoLoading}
+
             onClick={() =>
               step < STEPS.length - 1
                 ? goToStep(step + 1)
@@ -805,69 +785,74 @@ export function ScheduleQuiz({
           onClose={() => setConfirming(false)}
         />
       )}
-      <div
-        className="quiz-live-preview"
-        aria-live="polite"
-        data-testid="status-day-estimate"
-      >
-        <div className="quiz-live-head">
-          <span className="sr-only">
-            {step === 4 ? "Your day" : "Day estimate"}
-          </span>
-          <span className="quiz-live-stats">
-            <strong>{formatCompact(previewTimeline.meaningfulMinutes)}</strong>{" "}
-            open <i>·</i>{" "}
-            <strong>{formatCompact(previewTimeline.sleepMinutes)}</strong> sleep
-          </span>
-        </div>
-        <svg
-          className="quiz-live-bar"
-          viewBox="0 0 1440 16"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={`Live preview: ${formatCompact(previewTimeline.meaningfulMinutes)} open time and ${formatCompact(previewTimeline.sleepMinutes)} sleep.`}
+      {step > 0 && (
+        <div
+          className="quiz-live-preview"
+          aria-live="polite"
+          data-testid="status-day-estimate"
         >
-          <defs>
-            <pattern
-              id="preview-hatch"
-              width="12"
-              height="8"
-              patternUnits="userSpaceOnUse"
-              patternTransform="skewX(-45)"
-            >
-              <rect width="12" height="8" fill="var(--dial-hatch-bg)" />
-              <rect width="5" height="8" fill="var(--dial-hatch-stripe)" />
-            </pattern>
-          </defs>
-          <rect
-            x="0"
-            y="2"
-            width="1440"
-            height="12"
-            rx="6"
-            fill="var(--bar-rail-fill)"
-          />
-          {liveBarPieces.map((p) => (
+          <div className="quiz-live-head">
+            <span className="sr-only">
+              {step === 4 ? "Your day" : "Day estimate"}
+            </span>
+            <span className="quiz-live-stats">
+              <strong>
+                {formatCompact(previewTimeline.meaningfulMinutes)}
+              </strong>{" "}
+              open <i>·</i>{" "}
+              <strong>{formatCompact(previewTimeline.sleepMinutes)}</strong>{" "}
+              sleep
+            </span>
+          </div>
+          <svg
+            className="quiz-live-bar"
+            viewBox="0 0 1440 16"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label={`Live preview: ${formatCompact(previewTimeline.meaningfulMinutes)} open time and ${formatCompact(previewTimeline.sleepMinutes)} sleep.`}
+          >
+            <defs>
+              <pattern
+                id="preview-hatch"
+                width="12"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="skewX(-45)"
+              >
+                <rect width="12" height="8" fill="var(--dial-hatch-bg)" />
+                <rect width="5" height="8" fill="var(--dial-hatch-stripe)" />
+              </pattern>
+            </defs>
             <rect
-              key={p.key}
-              x={p.start + 1.5}
-              y={p.isFree ? 1.5 : 3.5}
-              width={Math.max(2, p.width - 3)}
-              height={p.isFree ? 13 : 9}
-              rx="4"
-              fill={
-                p.conflict
-                  ? "url(#preview-hatch)"
-                  : p.isFree
-                    ? "var(--dial-free-end)"
-                    : p.color
-              }
-              stroke={p.isFree ? "var(--dial-free-outline)" : "none"}
-              strokeWidth={p.isFree ? 2 : 0}
+              x="0"
+              y="2"
+              width="1440"
+              height="12"
+              rx="6"
+              fill="var(--bar-rail-fill)"
             />
-          ))}
-        </svg>
-      </div>
+            {liveBarPieces.map((p) => (
+              <rect
+                key={p.key}
+                x={p.start + 1.5}
+                y={p.isFree ? 1.5 : 3.5}
+                width={Math.max(2, p.width - 3)}
+                height={p.isFree ? 13 : 9}
+                rx="4"
+                fill={
+                  p.conflict
+                    ? "url(#preview-hatch)"
+                    : p.isFree
+                      ? "var(--dial-free-end)"
+                      : p.color
+                }
+                stroke={p.isFree ? "var(--dial-free-outline)" : "none"}
+                strokeWidth={p.isFree ? 2 : 0}
+              />
+            ))}
+          </svg>
+        </div>
+      )}
     </div>
   );
 }
