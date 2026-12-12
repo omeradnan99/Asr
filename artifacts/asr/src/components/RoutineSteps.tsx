@@ -119,7 +119,6 @@ export function RoutineSteps({
   const range = (start: number, length: number) =>
     `${formatTime(start)} – ${formatTime(start + length)}`;
   const morning = morningStart(p, a.suhoorDuration);
-  const anchor = a.suhoorDuration ? "Suhoor" : "Fajr";
   const sleepConflict = conflicts.find(
     (c) =>
       [c.a, c.b].includes("Sleep") &&
@@ -131,27 +130,9 @@ export function RoutineSteps({
     return (
       <>
         <div>
-          <Time
-            primary
-            label="Wake up"
-            id="q-wake"
-            value={a.wakeUp}
-            change={(wakeUp) => patch({ wakeUp, autoWake: false })}
-          />
-          {a.autoWake ? (
-            <p className="routine-note" role="status">
-              {a.suhoorDuration
-                ? `Automatic · ${a.suhoorDuration} min before Fajr`
-                : "Automatic · At Fajr"}
-            </p>
-          ) : (
-            <div className="wake-mode">
-              <span>Custom time</span>
-              <button onClick={() => patch({ autoWake: true })}>
-                Use {anchor} · {formatTime(morning)}
-              </button>
-            </div>
-          )}
+          <div className="routine-highlight" role="status">
+            {formatTime(morning)}
+          </div>
           {sleepConflict && (
             <p className="quiz-flag" role="status">
               Sleep overlaps{" "}
@@ -160,12 +141,8 @@ export function RoutineSteps({
             </p>
           )}
         </div>
-        <Option
-          label="Suhoor"
-          value={
-            a.suhoorDuration ? range(morning, a.suhoorDuration) : "Skipped"
-          }
-        >
+        <div className="quiz-row">
+          <span className="quiz-label">Suhoor duration</span>
           <Durations
             label="Suhoor duration"
             values={[0, 30, 45, 60]}
@@ -173,7 +150,7 @@ export function RoutineSteps({
             value={a.suhoorDuration}
             change={(suhoorDuration) => patch({ suhoorDuration })}
           />
-        </Option>
+        </div>
         <div className="routine-info">
           Fajr<span>{formatTime(p.Fajr)}</span>
         </div>

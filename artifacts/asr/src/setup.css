@@ -142,10 +142,10 @@
 }
 
 /* Routine questions */
-.routine-option summary,.quiz-live-head,.routine-info,.wake-mode { display:flex; align-items:center; justify-content:space-between; min-height:46px; gap:8px; flex-wrap:wrap; font-size:16px; }
+.routine-option summary,.quiz-live-head,.routine-info { display:flex; align-items:center; justify-content:space-between; min-height:46px; gap:8px; flex-wrap:wrap; font-size:16px; }
 .routine-option summary,.quiz-live-head { list-style:none; cursor:pointer; }
 .routine-option summary::-webkit-details-marker,.quiz-live-head::-webkit-details-marker { display:none; }
-.routine-option summary span,.routine-info span,.routine-note,.wake-mode { color:var(--text-2); font-size:15px; }
+.routine-option summary span,.routine-info span,.routine-note { color:var(--text-2); font-size:15px; }
 .routine-option summary span { display:flex; gap:6px; align-items:center; margin-left:auto; }
 .routine-option .control-icon,.quiz-live-head .control-icon { width:16px; transition:transform .18s; }
 details[open]>summary .control-icon { transform:rotate(180deg); }
@@ -157,7 +157,6 @@ details[open]>summary .control-icon { transform:rotate(180deg); }
 .routine-primary .quiz-bare-time { cursor:pointer; font-size:32px; border-radius:0; }
 .routine-primary input::-webkit-calendar-picker-indicator { font-size:18px; cursor:pointer; opacity:.7; }
 .routine-note { margin-top:6px; }
-.wake-mode button { color:var(--sand-glow); min-height:44px; font-size:14px; }
 .quiz-screen:not(.location-step) .quiz-body { gap:18px; }
 .quiz-live-head { color:var(--text-2); }
 @media(max-width:859px){

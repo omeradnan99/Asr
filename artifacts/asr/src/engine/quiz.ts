@@ -19,10 +19,8 @@ export interface QuizAnswers {
   prayerDuration: number;
   /** Minutes before Fajr that Suhoor starts (e.g. 45). Set 0 to skip Suhoor. */
   suhoorDuration: number;
-  /** Wake up time in minutes after midnight (defaults to Suhoor start). */
+  /** Wake up time in minutes after midnight (Suhoor start, or Fajr when skipped). */
   wakeUp: number;
-  /** Missing only on legacy schedules, before users could explicitly link to Fajr. */
-  autoWake?: boolean;
   /** Bedtime in minutes after midnight. */
   bedtime: number;
   /** Whether the user has Work scheduled */
@@ -60,21 +58,19 @@ export function morningStart(prayers: PrayerTimes, minutes: number) {
 
 export function restoreMorning(a: QuizAnswers, prayers: PrayerTimes): QuizAnswers {
   const start = morningStart(prayers, a.suhoorDuration);
-  const autoWake = a.autoWake ?? (a.wakeUp === start);
-  return { ...a, autoWake, wakeUp: autoWake ? start : a.wakeUp };
+  return { ...a, wakeUp: start };
 }
 
 export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
   const prayerDuration = 15;
   const suhoorDuration = 45;
-  const wakeUp = mod(prayers.Fajr - suhoorDuration);
+  const wakeUp = morningStart(prayers, suhoorDuration);
   const napStart = mod(prayers.Dhuhr + prayerDuration + 45);
   const workoutStart = mod(prayers.Asr + prayerDuration + 15);
   return {
     prayerDuration,
     suhoorDuration,
     wakeUp,
-    autoWake: true,
     bedtime: 22 * 60 + 30,
     hasWork: true,
     workStart: 8 * 60 + 30,

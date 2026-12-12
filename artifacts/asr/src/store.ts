@@ -105,7 +105,6 @@ function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
     prayerDuration,
     suhoorDuration,
     wakeUp,
-    ...(typeof r.autoWake === "boolean" ? {autoWake:r.autoWake} : {}),
     bedtime,
     hasWork: r.hasWork === true,
     workStart,

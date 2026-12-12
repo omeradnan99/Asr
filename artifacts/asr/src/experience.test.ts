@@ -190,7 +190,7 @@ test("location opens with saved preferences summarized and the day preview defer
   );
 });
 
-test("automatic wake follows Suhoor, Fajr and midnight while custom times survive saving", () => {
+test("automatic wake follows Suhoor, Fajr and midnight even for previously saved custom times", () => {
   const prayers = {
     Fajr: 345,
     Dhuhr: 720,
@@ -206,24 +206,15 @@ test("automatic wake follows Suhoor, Fajr and midnight while custom times surviv
     345,
   );
   assert.equal(restoreMorning(earlier, { ...prayers, Fajr: 30 }).wakeUp, 1410);
-  const manual = { ...initial, autoWake: false };
+  const manual = { ...initial, wakeUp:240, autoWake: false };
   const saved = parseState(
     JSON.stringify({ ...defaultState(), quizAnswers: manual }),
   ).quizAnswers!;
-  const moved = restoreMorning(saved, { ...prayers, Fajr: 390 });
-  assert.equal(moved.wakeUp, 300);
+  const next = { ...prayers, Fajr: 390 };
+  const moved = restoreMorning(saved, next);
+  assert.equal(moved.wakeUp, 345);
   assert.equal(
-    buildScheduleFromQuiz(moved, prayers).find((c) => c.name === "Sleep")?.end,
-    300,
-  );
-  assert.equal(
-    restoreMorning({ ...moved, autoWake: true }, { ...prayers, Fajr: 390 })
-      .wakeUp,
+    buildScheduleFromQuiz(moved, next).find((c) => c.name === "Sleep")?.end,
     345,
-  );
-  assert.equal(
-    restoreMorning({ ...manual, autoWake: undefined, wakeUp: 240 }, prayers)
-      .autoWake,
-    false,
   );
 });
