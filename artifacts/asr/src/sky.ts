@@ -1,14 +1,7 @@
 import { calculatePrayerTimes, type PrayerTimes } from "./engine/prayers";
 import type { Commitment, Settings } from "./engine/types";
 
-/**
- * Time-of-day colour systems:
- * 1. Prayer-anchored 24-hour sky palette (`skyColorAt`, `skyGradientStops`, `skyGradientCss`)
- *    drives the time visualizations (24-hour dial, Plan ribbon, Make more room bars).
- * 2. Local-clock daily gradient (`dayGradientAt`, `dayThemeVars`) drives the calm
- *    warm-vanilla-to-soft-charcoal app background and contrast-safe foreground tokens.
- */
-
+/** Prayer-anchored palette for the dial, schedule ribbon and comparison bars. */
 export interface SkyAnchors {
   fajr: number;
   dhuhr: number;
@@ -18,7 +11,6 @@ export interface SkyAnchors {
 }
 
 export type SkyPhase = "night" | "predawn" | "morning" | "afternoon" | "sunset";
-export type DayPolarity = "light" | "dark";
 
 /** Clock-hour fallback used when no location is set. */
 export const DEFAULT_ANCHORS: SkyAnchors = {
@@ -63,26 +55,6 @@ const mod = (n: number) => ((n % DAY) + DAY) % DAY;
 function hexToRgb(hex: string): RGB {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function rgbToHex([r, g, b]: RGB): string {
-  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function relativeLuminance([r, g, b]: RGB): number {
-  const lin = (c: number) => {
-    const s = c / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
-
-function contrastRatio(a: RGB, b: RGB): number {
-  const l1 = relativeLuminance(a);
-  const l2 = relativeLuminance(b);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
 }
 
 const css = (c: RGB) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
@@ -189,179 +161,6 @@ export function anchorsFor(
     a.asr < a.maghrib &&
     a.maghrib < a.isha;
   return ordered ? a : DEFAULT_ANCHORS;
-}
-
-/**
- * Daily background gradient stops: warm vanilla white in the morning, light stone at midday,
- * soft warm taupe in late afternoon, deep slate in the evening, and soft charcoal overnight.
- * 23:00 through 04:00 hold identical charcoal stops so midnight is completely continuous.
- */
-const DAY_GRADIENT_STOPS: { minute: number; top: RGB; bottom: RGB }[] = [
-  { minute: 0, top: hexToRgb("#2F3033"), bottom: hexToRgb("#222325") }, // 00:00 soft charcoal
-  { minute: 4 * 60, top: hexToRgb("#2F3033"), bottom: hexToRgb("#222325") }, // 04:00 overnight hold
-  {
-    minute: 5 * 60 + 30,
-    top: hexToRgb("#464544"),
-    bottom: hexToRgb("#3A3938"),
-  }, // 05:30 early dawn
-  {
-    minute: 6 * 60 + 15,
-    top: hexToRgb("#767676"),
-    bottom: hexToRgb("#767676"),
-  }, // 06:15 polarity crossover
-  { minute: 7 * 60, top: hexToRgb("#FAF7F0"), bottom: hexToRgb("#F1E9DC") }, // 07:00 warm vanilla white
-  { minute: 12 * 60, top: hexToRgb("#EEEAE2"), bottom: hexToRgb("#E2DDD3") }, // 12:00 light stone
-  { minute: 17 * 60, top: hexToRgb("#D6CFC5"), bottom: hexToRgb("#C2BBAE") }, // 17:00 soft taupe
-  {
-    minute: 18 * 60 + 45,
-    top: hexToRgb("#767676"),
-    bottom: hexToRgb("#767676"),
-  }, // 18:45 dusk crossover
-  { minute: 20 * 60, top: hexToRgb("#494A4C"), bottom: hexToRgb("#35373A") }, // 20:00 evening slate
-  { minute: 23 * 60, top: hexToRgb("#2F3033"), bottom: hexToRgb("#222325") }, // 23:00 soft charcoal
-];
-
-const LIGHT_INK: RGB = hexToRgb("#141517");
-const LIGHT_TEXT_2: RGB = hexToRgb("#494743");
-const LIGHT_TEXT_3: RGB = hexToRgb("#5B5852");
-const LIGHT_ACCENT: RGB = hexToRgb("#8A6224");
-const LIGHT_TARGET: RGB = hexToRgb("#000000");
-
-const DARK_INK: RGB = hexToRgb("#F7F8FA");
-const DARK_TEXT_2: RGB = hexToRgb("#B8B6B2");
-const DARK_TEXT_3: RGB = hexToRgb("#A09E9A");
-const DARK_ACCENT: RGB = hexToRgb("#D6BA8B");
-const DARK_TARGET: RGB = hexToRgb("#FFFFFF");
-
-/**
- * Nudges `fg` toward `target` (black in light polarity, white in dark polarity) only when
- * needed so WCAG contrast against every background stop stays at or above `minRatio`.
- */
-function ensureContrast(
-  fg: RGB,
-  bgs: RGB[],
-  minRatio: number,
-  target: RGB,
-): RGB {
-  const minContrast = (c: RGB) =>
-    Math.min(...bgs.map((bg) => contrastRatio(c, bg)));
-  if (minContrast(fg) >= minRatio) return fg;
-  let lo = 0;
-  let hi = 1;
-  let best = target;
-  for (let i = 0; i < 12; i++) {
-    const mid = (lo + hi) / 2;
-    const candidate = blend(fg, target, mid);
-    if (minContrast(candidate) >= minRatio) {
-      best = candidate;
-      hi = mid;
-    } else {
-      lo = mid;
-    }
-  }
-  return best;
-}
-
-export interface DayGradient {
-  top: RGB;
-  mid: RGB;
-  bottom: RGB;
-  polarity: DayPolarity;
-}
-
-/** Interpolates the vanilla-to-charcoal background stops for any local clock minute. */
-export function dayGradientAt(minute: number): DayGradient {
-  const m = mod(minute);
-  let lo = DAY_GRADIENT_STOPS[DAY_GRADIENT_STOPS.length - 1];
-  let hi = DAY_GRADIENT_STOPS[0];
-  for (let i = 0; i < DAY_GRADIENT_STOPS.length; i++) {
-    if (DAY_GRADIENT_STOPS[i].minute <= m) {
-      lo = DAY_GRADIENT_STOPS[i];
-      hi = DAY_GRADIENT_STOPS[(i + 1) % DAY_GRADIENT_STOPS.length];
-    }
-  }
-  const span = mod(hi.minute - lo.minute) || DAY;
-  const t = mod(m - lo.minute) / span;
-  const top = blend(lo.top, hi.top, t);
-  const bottom = blend(lo.bottom, hi.bottom, t);
-  const mid = blend(top, bottom, 0.5);
-
-  // Pick whichever polarity achieves stronger worst-case contrast across the gradient.
-  const darkTextWorst = Math.min(
-    contrastRatio(LIGHT_TARGET, top),
-    contrastRatio(LIGHT_TARGET, bottom),
-  );
-  const lightTextWorst = Math.min(
-    contrastRatio(DARK_TARGET, top),
-    contrastRatio(DARK_TARGET, bottom),
-  );
-  const polarity: DayPolarity =
-    darkTextWorst >= lightTextWorst ? "light" : "dark";
-
-  return { top, mid, bottom, polarity };
-}
-
-export interface DayTheme {
-  polarity: DayPolarity;
-  themeColor: string;
-  vars: Record<string, string>;
-}
-
-/**
- * CSS custom properties for the daily vanilla-to-charcoal gradient and contrast-safe foregrounds.
- */
-export function dayThemeVars(
-  minute: number,
-  anchors: SkyAnchors = DEFAULT_ANCHORS,
-): DayTheme {
-  const g = dayGradientAt(minute);
-  const bgs = [g.top, g.mid, g.bottom];
-  const isLight = g.polarity === "light";
-  const target = isLight ? LIGHT_TARGET : DARK_TARGET;
-
-  const text = ensureContrast(isLight ? LIGHT_INK : DARK_INK, bgs, 4.6, target);
-  const text2 = ensureContrast(
-    isLight ? LIGHT_TEXT_2 : DARK_TEXT_2,
-    bgs,
-    4.6,
-    target,
-  );
-  const text3 = ensureContrast(
-    isLight ? LIGHT_TEXT_3 : DARK_TEXT_3,
-    bgs,
-    4.6,
-    target,
-  );
-  const accent = ensureContrast(
-    isLight ? LIGHT_ACCENT : DARK_ACCENT,
-    bgs,
-    4.6,
-    target,
-  );
-
-  return {
-    polarity: g.polarity,
-    themeColor: rgbToHex(g.top),
-    vars: {
-      "--bg-top": css(g.top),
-      "--bg-mid": css(g.mid),
-      "--bg-bottom": css(g.bottom),
-      "--sky-now": css(skyRgbAt(minute, anchors)),
-      "--text": css(text),
-      "--text-2": css(text2),
-      "--text-3": css(text3),
-      "--light": css(text),
-      "--sand-glow": css(accent),
-    },
-  };
-}
-
-/** Backwards-compatible wrapper returning the daily gradient and foreground CSS variables. */
-export function skyBackgroundVars(
-  minute: number,
-  anchors: SkyAnchors = DEFAULT_ANCHORS,
-): Record<string, string> {
-  return dayThemeVars(minute, anchors).vars;
 }
 
 /** Evenly spaced gradient stops from midnight to midnight, for linear sky gradients. */

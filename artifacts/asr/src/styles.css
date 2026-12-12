@@ -1,22 +1,21 @@
 @import "./setup.css";
 @import "./day.css";
 :root {
-  /* Daily gradient defaults (soft charcoal; App.tsx updates from local clock) */
-  --bg-top: #2d2f32;
-  --bg-mid: #282a2d;
-  --bg-bottom: #232528;
-  --sky-now: #5488be;
+  /* Fixed graphite palette, from soft ambient light to deep charcoal. */
+  --bg-top: #383a3e;
+  --bg-mid: #222428;
+  --bg-bottom: #121316;
+  --ribbon-base: #5488be;
 
-  /* Foreground tokens (dynamically guaranteed >= 4.5:1 by dayThemeVars) */
   --text: #f7f8fa;
-  --text-2: #b8b6b2;
-  --text-3: #b5b4b1;
+  --text-2: #c4c4c3;
+  --text-3: #b5b6b8;
   --light: #f7f8fa;
   --sand-glow: #d6ba8b;
   --moonlight: var(--text);
 
-  /* Dark-polarity surface & control tokens (default) */
-  --panel-bg: #212224;
+  /* Matte surfaces and controls */
+  --panel-bg: #1c1e21;
   --panel-bg-hover: rgba(255, 255, 255, 0.05);
   --panel-bg-selected: rgba(214, 186, 139, 0.11);
   --panel-border: rgba(255, 255, 255, 0.1);
@@ -61,7 +60,7 @@
   --focus-ring: #d6ba8b;
   --scrollbar-thumb: rgba(255, 255, 255, 0.2);
 
-  /* Dial, Ribbon & TimeBar tokens (dark polarity) */
+  /* Dial, Ribbon & TimeBar tokens */
   --dial-track: rgba(12, 13, 16, 0.54);
   --dial-lens: rgba(20, 22, 26, 0.86);
   --dial-ring-border: rgba(255, 255, 255, 0.1);
@@ -109,88 +108,11 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Light polarity (morning warm vanilla -> midday stone -> afternoon taupe) */
-:root[data-polarity="light"],
-.shell[data-polarity="light"] {
-  --panel-bg: #fffdf8;
-  --panel-bg-hover: rgba(20, 21, 23, 0.045);
-  --panel-bg-selected: rgba(138, 98, 36, 0.1);
-  --panel-border: rgba(20, 21, 23, 0.11);
-  --panel-divider: rgba(20, 21, 23, 0.09);
-  --panel-shadow: 0 12px 36px rgba(42, 36, 28, 0.055);
-
-  --pill-bg: rgba(138, 98, 36, 0.1);
-  --pill-border: rgba(138, 98, 36, 0.28);
-
-  --dock-bg: rgba(255, 253, 248, 0.88);
-  --dock-border: rgba(20, 21, 23, 0.11);
-  --dock-shadow: 0 10px 28px rgba(42, 36, 28, 0.12);
-  --dock-active-bg: rgba(20, 21, 23, 0.08);
-
-  --sheet-backdrop: rgba(24, 22, 19, 0.36);
-  --sheet-bg: #faf6ee;
-  --sheet-border: rgba(20, 21, 23, 0.12);
-  --sheet-shadow: 0 -16px 48px rgba(32, 28, 22, 0.18);
-  --sheet-handle: rgba(20, 21, 23, 0.2);
-
-  --field-bg: #f3f0e9;
-  --field-border: rgba(20, 21, 23, 0.14);
-  --field-border-focus: #81561c;
-  --option-bg: #faf6ee;
-  --option-text: #141517;
-
-  --btn-primary-bg: #1c1d20;
-  --btn-primary-bg-hover: #0e0f11;
-  --btn-primary-text: #fbf7ef;
-  --btn-ghost-bg: rgba(20, 21, 23, 0.05);
-  --btn-ghost-bg-hover: rgba(20, 21, 23, 0.1);
-  --btn-ghost-border: rgba(20, 21, 23, 0.14);
-
-  --switch-track:#837f78;
-  --switch-track-on: #8a6224;
-  --switch-thumb: #ffffff;
-  --range-track: rgba(20, 21, 23, 0.14);
-  --range-fill: #8a6224;
-  --range-thumb-bg: #1c1d20;
-  --range-thumb-border: #faf6ee;
-
-  --focus-ring: #1c1d20;
-  --scrollbar-thumb: rgba(20, 21, 23, 0.22);
-
-  /* Dial, Ribbon & TimeBar tokens (light polarity) */
-  --dial-track: rgba(20, 21, 23, 0.08);
-  --dial-lens: rgba(255, 253, 248, 0.84);
-  --dial-ring-border: rgba(20, 21, 23, 0.14);
-  --dial-tick: #2c2a27;
-  --dial-hour-text: rgba(28, 29, 32, 0.74);
-  --dial-prayer-tick: var(--sand-glow);
-  --dial-prayer-text: var(--text-2);
-  --dial-now: #141517;
-  --dial-free-start: #ffffff;
-  --dial-free-end: #f6eedc;
-  --dial-free-outline: rgba(122, 85, 28, 0.42);
-  --dial-hatch-bg: #ebe4d7;
-  --dial-hatch-stripe: #a66c1e;
-  --bar-rail-fill: rgba(20, 21, 23, 0.07);
-  --bar-rail-stroke: rgba(20, 21, 23, 0.14);
-
-  --ribbon-free-bg: rgba(255, 255, 255, 0.52);
-  --ribbon-free-bg-hover: rgba(255, 255, 255, 0.78);
-  --ribbon-free-strip: linear-gradient(180deg, #ffffff, #f3e7ce);
-  --ribbon-free-strip-border: rgba(122, 85, 28, 0.45);
-  --ribbon-prayer-strip: #8a6224;
-  --ribbon-flex-dash: rgba(20, 21, 23, 0.55);
-}
-
 * { box-sizing: border-box; }
 html {
   background: var(--bg-top);
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
-  transition: background-color 600ms ease;
-}
-html[data-polarity="light"] {
-  color-scheme: light;
 }
 body {
   margin: 0;
@@ -210,13 +132,11 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Full-screen daily gradient: warm vanilla morning -> stone -> taupe -> slate -> soft charcoal night */
 .atmosphere {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, var(--bg-top), var(--bg-mid) 54%, var(--bg-bottom));
-  transition: background 600ms ease;
+  background: radial-gradient(ellipse 110% 105% at 10% -10%, var(--bg-top), var(--bg-mid) 54%, var(--bg-bottom));
 }
 
 /* The header and mobile navigation never cover the scrollable day. */
@@ -229,17 +149,10 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   --max: 1200px;
   --focus-ring:var(--text);
   --accent: #edc589;
-  --muted: #bbb9b6;
+  --muted: #bbbcbf;
 
-  --selection: #414142;
+  --selection: rgba(255,255,255,.115);
   --danger: #ffb1a3;
-}
-.shell[data-polarity="light"] {
-  --accent: #81561c;
-  --muted: #635f57;
-
-  --selection: #fffefb;
-  --danger: #a03325;
 }
 .topbar { padding: var(--safe-top) var(--inset) 0; }
 .topbar-inner, .floating-nav { height: clamp(78px, 11vh, 108px); }
@@ -267,7 +180,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .app:focus, .quiz-heading:focus { outline:none; }
 .screen { flex:none; width:100%; margin:auto; max-width:var(--max); }
 .save-alert { text-align:center; background:var(--sheet-bg); color:var(--danger); padding:8px; }
-.panel-eyebrow,.quiz-eyebrow,.compare-label { font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
+.panel-eyebrow,.compare-label { font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
 @keyframes enter { from { transform:translateY(4px); opacity:.5; } to { transform:none; opacity:1; } }
 @media (max-width:859px) {
   .shell { --inset:clamp(16px,5vw,22px); }

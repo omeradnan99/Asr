@@ -50,7 +50,6 @@ const STEPS = [
     caption: "Location",
     icon: "location",
     title: "Where are you spending Ramadan?",
-    sub: "Your prayer times are calculated privately on this device.",
   },
   {
     id: "morning",
@@ -58,7 +57,6 @@ const STEPS = [
     caption: "Morning",
     icon: "sunrise",
     title: "When do you wake up?",
-    sub: "We suggest waking up at the start of Suhoor. You can choose a different time.",
   },
   {
     id: "midday",
@@ -66,7 +64,6 @@ const STEPS = [
     caption: "Work",
     icon: "work",
     title: "What are your work hours?",
-    sub: "Your work schedule pauses for Dhuhr, Asr and any midday nap.",
   },
   {
     id: "evening",
@@ -74,7 +71,6 @@ const STEPS = [
     caption: "Evening",
     icon: "sunset",
     title: "How do you plan your evening?",
-    sub: "Add an optional workout and choose how long you take for Iftar.",
   },
   {
     id: "night",
@@ -82,7 +78,6 @@ const STEPS = [
     caption: "Night",
     icon: "bed",
     title: "When do you go to bed?",
-    sub: "Set Taraweeh after Isha and the time you wind down for sleep.",
   },
 ] as const;
 
@@ -299,14 +294,13 @@ export function ScheduleQuiz({
       <div className="quiz-intro">
         <SetupSteps steps={STEPS} current={step} onSelect={goToStep} />
         <div className="quiz-head" key={curStep.id}>
-          <span className="quiz-eyebrow" data-testid="text-setup-progress">
+          <span className="sr-only" data-testid="text-setup-progress">
             Step {step + 1} of {STEPS.length} <span aria-hidden="true">·</span>{" "}
             {curStep.caption}
           </span>
           <h1 ref={heading} tabIndex={-1} className="quiz-heading">
             {curStep.title}
           </h1>
-          <p className="editorial-sub">{curStep.sub}</p>
         </div>
       </div>
       <div className="quiz-stage">
@@ -315,21 +309,6 @@ export function ScheduleQuiz({
           {step === 0 && (
             <>
               <div className="quiz-row quiz-city">
-                <div className="city-heading">
-                  <label htmlFor="q-city" className="quiz-label">
-                    City
-                  </label>
-                  <button
-                    type="button"
-                    className="quiz-text-action"
-                    data-testid="button-detect-city"
-                    onClick={handleUseLocation}
-                    disabled={geoLoading}
-                  >
-                    <ControlIcon name="locate" />
-                    {geoLoading ? "Finding…" : "Use my location"}
-                  </button>
-                </div>
                 <div className="city-input">
                   <ControlIcon name="location" />
                   <select
@@ -355,6 +334,16 @@ export function ScheduleQuiz({
                   </select>
                   <ControlIcon name="chevron" />
                 </div>
+                <button
+                  type="button"
+                  className="quiz-text-action"
+                  data-testid="button-detect-city"
+                  onClick={handleUseLocation}
+                  disabled={geoLoading}
+                >
+                  <ControlIcon name="locate" />
+                  <span>{geoLoading ? "Finding…" : "Use my location"}</span>
+                </button>
                 {geoStatus && (
                   <p role="status" className="quiz-hint">
                     {geoStatus}
@@ -363,10 +352,7 @@ export function ScheduleQuiz({
               </div>
 
               <div className="quiz-row">
-                <span className="quiz-label">
-                  Asr calculation{" "}
-                  <span className="label-aside">Juristic school</span>
-                </span>
+                <span className="quiz-label">Asr calculation</span>
                 <div className="quiz-choices">
                   <button
                     type="button"
@@ -444,7 +430,7 @@ export function ScheduleQuiz({
             <>
               <div className="quiz-row">
                 <span className="quiz-label">
-                  Suhoor before Fajr ({formatTime(prayers.Fajr)})
+                  Suhoor <span>Fajr {formatTime(prayers.Fajr)}</span>
                 </span>
                 <div className="quiz-choices">
                   {[0, 30, 45, 60].map((m) => (
@@ -472,13 +458,7 @@ export function ScheduleQuiz({
 
               <div className="quiz-row">
                 <label className="quiz-label" htmlFor="q-wake">
-                  Wake-up time{" "}
-                  <span className="label-aside">
-                    {answers.wakeUp ===
-                    mod(prayers.Fajr - answers.suhoorDuration)
-                      ? "Suggested"
-                      : "Custom"}
-                  </span>
+                  Wake up
                 </label>
                 <input
                   id="q-wake"
@@ -498,15 +478,14 @@ export function ScheduleQuiz({
           {step === 2 && (
             <>
               <div className="quiz-row">
-                <span className="quiz-label">Work</span>
-                <div className="quiz-choices">
+                <div className="quiz-choices" role="group" aria-label="Work">
                   <button
                     type="button"
                     className={`quiz-choice ${answers.hasWork ? "active" : ""}`}
                     aria-pressed={answers.hasWork}
                     onClick={() => patchAnswers({ hasWork: true })}
                   >
-                    Yes
+                    Workday
                   </button>
                   <button
                     type="button"
@@ -514,7 +493,7 @@ export function ScheduleQuiz({
                     aria-pressed={!answers.hasWork}
                     onClick={() => patchAnswers({ hasWork: false })}
                   >
-                    No
+                    Day off
                   </button>
                 </div>
               </div>
@@ -715,7 +694,7 @@ export function ScheduleQuiz({
 
               <div className="quiz-row">
                 <span className="quiz-label">
-                  Iftar after Maghrib ({formatTime(prayers.Maghrib)})
+                  Iftar <span>Maghrib {formatTime(prayers.Maghrib)}</span>
                 </span>
                 <div className="quiz-choices">
                   {[30, 45, 60].map((m) => (
@@ -739,7 +718,7 @@ export function ScheduleQuiz({
             <>
               <div className="quiz-row">
                 <span className="quiz-label">
-                  Taraweeh after Isha ({formatTime(prayers.Isha)})
+                  Taraweeh <span>Isha {formatTime(prayers.Isha)}</span>
                 </span>
                 <div className="quiz-choices">
                   {[0, 45, 60, 75, 90].map((m) => (
@@ -832,7 +811,7 @@ export function ScheduleQuiz({
         data-testid="status-day-estimate"
       >
         <div className="quiz-live-head">
-          <span className="panel-eyebrow">
+          <span className="sr-only">
             {step === 4 ? "Your day" : "Day estimate"}
           </span>
           <span className="quiz-live-stats">
@@ -888,13 +867,6 @@ export function ScheduleQuiz({
             />
           ))}
         </svg>
-        <div className="preview-hours" aria-hidden="true">
-          <span>12 AM</span>
-          <span>6 AM</span>
-          <span>12 PM</span>
-          <span>6 PM</span>
-          <span>12 AM</span>
-        </div>
       </div>
     </div>
   );

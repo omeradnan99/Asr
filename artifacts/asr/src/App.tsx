@@ -4,7 +4,6 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
-  type CSSProperties,
 } from "react";
 import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
@@ -29,8 +28,7 @@ import {
   type AppState,
 } from "./store";
 import type { Commitment, Settings } from "./engine/types";
-import { useNowMinutes } from "./hooks";
-import { anchorsFor, dayThemeVars, skyPhase } from "./sky";
+import { anchorsFor } from "./sky";
 
 type View = "today" | "plan" | "refine";
 
@@ -49,28 +47,10 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     () => state.isExample && !window.location.hash,
   );
-  const now = useNowMinutes();
   const anchors = useMemo(
     () => anchorsFor(state.settings, state.commitments),
     [state.settings, state.commitments],
   );
-  // The background follows the device's local clock, shifting from warm vanilla to soft charcoal.
-  const skyMinute = Math.floor(now);
-  const dayTheme = useMemo(
-    () => dayThemeVars(skyMinute, anchors),
-    [skyMinute, anchors],
-  );
-  const phase = skyPhase(skyMinute, anchors);
-
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.polarity = dayTheme.polarity;
-    root.style.backgroundColor = dayTheme.themeColor;
-    root.style.colorScheme = dayTheme.polarity;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dayTheme.themeColor);
-  }, [dayTheme.polarity, dayTheme.themeColor]);
-
   const [sheet, setSheet] = useState<{
     initial: Commitment | null;
     mode?: "schedule" | "window";
@@ -169,12 +149,7 @@ export default function App() {
   const activeTab = view === "refine" ? "today" : view;
 
   return (
-    <div
-      className="shell"
-      data-phase={phase}
-      data-polarity={dayTheme.polarity}
-      style={dayTheme.vars as CSSProperties}
-    >
+    <div className="shell">
       <Atmosphere />
 
       <header className="topbar">

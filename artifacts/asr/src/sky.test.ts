@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -5,10 +6,7 @@ import {
   SKY,
   anchorsFor,
   anchorsFromPrayers,
-  dayGradientAt,
-  dayThemeVars,
   prayerAnchorLabel,
-  skyBackgroundVars,
   skyColorAt,
   skyGradientCss,
   skyGradientStops,
@@ -216,66 +214,28 @@ test("skyPhase tracks all five phases and wraps at midnight", () => {
   assert.equal(skyPhase(hm(23, 29), earlyFajr), "night");
 });
 
-test("dayGradientAt shifts smoothly from warm vanilla morning to soft charcoal night with midnight continuity", () => {
-  const morning = dayGradientAt(hm(7, 0));
-  const midday = dayGradientAt(hm(12, 0));
-  const afternoon = dayGradientAt(hm(17, 0));
-  const evening = dayGradientAt(hm(20, 0));
-  const night = dayGradientAt(hm(23, 0));
-
-  assert.equal(morning.polarity, "light");
-  assert.equal(midday.polarity, "light");
-  assert.equal(afternoon.polarity, "light");
-  assert.equal(evening.polarity, "dark");
-  assert.equal(night.polarity, "dark");
-
-  // Luminance descends monotonically from morning vanilla through midday stone, afternoon taupe, evening slate, to night charcoal
-  const lum = (g: ReturnType<typeof dayGradientAt>) => relativeLuminance(g.mid);
-  assert.ok(lum(morning) > 0.8, "morning is bright warm vanilla");
-  assert.ok(lum(morning) > lum(midday), "midday is calmer than morning");
-  assert.ok(lum(midday) > lum(afternoon), "afternoon taupe is deeper than midday stone");
-  assert.ok(lum(afternoon) > lum(evening), "evening slate is darker than afternoon taupe");
-  assert.ok(lum(evening) > lum(night), "night charcoal is darker than evening slate");
-  assert.ok(lum(night) > 0.015 && lum(night) < 0.05, "night is soft charcoal, not pure black");
-
-  // Warm vanilla morning has red > green > blue
-  assert.ok(morning.top[0] > morning.top[1] && morning.top[1] > morning.top[2]);
-
-  // Seamless midnight continuity and wrap-around
-  assert.deepEqual(dayGradientAt(0), dayGradientAt(1440));
-  assert.deepEqual(dayGradientAt(-60), dayGradientAt(1380));
-  const before = dayGradientAt(1439);
-  const at = dayGradientAt(0);
-  const after = dayGradientAt(1);
-  for (let ch = 0; ch < 3; ch++) {
-    assert.ok(Math.abs(at.top[ch] - before.top[ch]) <= 1);
-    assert.ok(Math.abs(after.top[ch] - at.top[ch]) <= 1);
-    assert.ok(Math.abs(at.bottom[ch] - before.bottom[ch]) <= 1);
-    assert.ok(Math.abs(after.bottom[ch] - at.bottom[ch]) <= 1);
-  }
+test("the shell uses one charcoal gradient without clock or light-scheme overrides", () => {
+  const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /dayThemeVars|useNowMinutes|data-polarity/);
+  assert.doesNotMatch(styles, /data-polarity|prefers-color-scheme/);
+  assert.match(styles, /\.atmosphere\s*\{[^}]*radial-gradient/);
 });
 
-test("dayThemeVars maintains at least 4.5:1 WCAG contrast across all 24 hours (including polarity transitions)", () => {
-  const bgTokens = ["--bg-top", "--bg-mid", "--bg-bottom"] as const;
-  const textTokens = ["--text", "--text-2", "--text-3", "--light", "--sand-glow"] as const;
-
-  for (let minute = 0; minute < 1440; minute++) {
-    const { vars } = dayThemeVars(minute, DEFAULT_ANCHORS);
-    for (const bgToken of bgTokens) {
-      const bg = parseRgb(vars[bgToken]);
-      for (const textToken of textTokens) {
-        const fg = parseRgb(vars[textToken]);
-        const ratio = contrastRatio(fg, bg);
-        assert.ok(
-          ratio >= 4.5,
-          `Contrast ${ratio.toFixed(2)}:1 < 4.5:1 for ${textToken} on ${bgToken} at minute ${minute}`,
-        );
-      }
+test("charcoal gradient stops maintain 4.5:1 contrast for text and accents", () => {
+  const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  function token(name: string) {
+    const color = styles.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, "i"))?.[1];
+    assert.ok(color, `Missing color: ${name}`);
+    return hexToRgb(color);
+  }
+  for (const stop of ["bg-top", "bg-mid", "bg-bottom"]) {
+    const background = token(stop);
+    assert.ok(relativeLuminance(background) < 0.06);
+    for (const name of ["text", "text-2", "text-3", "sand-glow", "accent", "muted"]) {
+      assert.ok(contrastRatio(token(name), background) >= 4.5, `${name} on ${stop}`);
     }
   }
-
-  // Backwards-compatible skyBackgroundVars matches dayThemeVars
-  assert.deepEqual(skyBackgroundVars(hm(9, 0), DEFAULT_ANCHORS), dayThemeVars(hm(9, 0), DEFAULT_ANCHORS).vars);
 });
 
 test("skyGradientStops and skyGradientCss produce valid midnight-wrapped gradients", () => {

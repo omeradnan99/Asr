@@ -23,9 +23,9 @@ React 19 + TypeScript + Vite, hand-written CSS, native SVG charts, localStorage,
 - `artifacts/asr/src/styles.css` — shared tokens, shell and forms; `setup.css` and `day.css` cover the questionnaire and daily views
 - `artifacts/asr/public/sw.js` — app-shell caching, `public/fonts/` — Instrument Serif (SIL OFL, licence included)
 
-## Design: Calm Precision & Daily Gradient
+## Design: Minimal setup and fixed charcoal
 
-- **App shell & background:** `dayThemeVars(minute)` in `src/sky.ts` drives a full-screen vertical gradient (`Atmosphere.tsx`) that shifts smoothly from warm vanilla white in the morning through light stone, soft taupe, and evening slate to soft charcoal overnight, with continuous interpolation across midnight. Foregrounds, panels, sheets, inputs, native controls, and chart chrome switch cleanly between light and dark polarities (`data-polarity="light" | "dark"`) and enforce at least 4.5:1 WCAG contrast for each local minute.
+- **App shell & background:** One fixed charcoal gradient across all views, independent of time and device theme. Keep the questionnaire borderless with short questions, essential field labels and contextual warnings only.
 - **Typography & surfaces:** Clean sans-serif hierarchy (`--sans`) with tight-tracked bold headings and numerals, tracked uppercase section eyebrows, matte outlined panels with hairline row dividers, and high-contrast matte buttons.
 - **Time visualizations:** One prayer-anchored 24-hour palette (`skyColorAt(minute, anchors)` in `src/sky.ts`) colors commitments on the 24-hour dial, the Plan ribbon, the Make more room bars, and Today's open-window dots. Do not hard-code per-category colors.
 - The prayer-anchored palette turns at the five prayer times ("anchors"): calculated times when a location is set, otherwise the prayer times in the schedule, otherwise fixed clock hours.

@@ -1,6 +1,6 @@
 ---
-name: Asr's reference theme and daily gradient
-description: Calibrate guides typography and controls; the user's later vanilla-to-charcoal gradient replaces the fixed-dark background.
+name: Asr's reference theme and fixed charcoal
+description: Which parts of the Calibrate reference to keep and which subsequent directions take precedence.
 ---
 
 The user wants Asr to have the "exact feel and ui theme" of the supplied Calibrate screenshot, while retaining the earlier instruction to keep everything simple.
@@ -11,11 +11,11 @@ The user wants Asr to have the "exact feel and ui theme" of the supplied Calibra
 
 ## Background override
 
-The user subsequently requested a "modern gradient that changes from a warm vanilla white to a soft charcoal as the day progresses" instead of a sky background.
+The user requested a "modern nice charcoal gradient. No more changing with the time" and rejected "unnecessary descriptive labels and borders" in setup.
 
-**Why:** this later request supersedes both the screenshot's fixed near-black background and the earlier always-dark sky constraint.
+**Why:** this supersedes the previous vanilla-to-charcoal day cycle and the more heavily framed reference controls in setup.
 
-**How to apply:** retain the reference's typography and minimal controls, but use the daily vanilla-to-charcoal gradient for the app background. Adapt text, surfaces, and controls for readable light and dark periods; do not retain sky illustrations simply because an earlier plan or the code includes them.
+**How to apply:** use the reference for typography and alignment. Preserve the prayer-anchored color information in time visualizations, not as decoration on the background.
 
 ## Reference sampling
 

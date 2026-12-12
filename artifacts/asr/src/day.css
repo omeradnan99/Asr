@@ -292,7 +292,7 @@
   bottom: 6px;
   width: 16px;
   border-radius: 5px;
-  background: var(--sky-now);
+  background: var(--ribbon-base);
   box-shadow: inset 0 0 0 1px var(--panel-border);
   pointer-events: none;
 }
