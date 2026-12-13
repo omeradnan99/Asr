@@ -106,6 +106,7 @@ function sanitizeQuizAnswers(raw: unknown): QuizAnswers | undefined {
     suhoorDuration,
     wakeUp,
     bedtime,
+    dayActivity: r.dayActivity === "School" ? "School" : "Work",
     hasWork: r.hasWork === true,
     workStart,
     workEnd,

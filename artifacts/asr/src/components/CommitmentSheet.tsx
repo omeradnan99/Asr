@@ -107,7 +107,7 @@ export function CommitmentSheet({
 
   const activeDef = getActivityDef(activityName);
   const isPrayer = activeDef.isPrayer;
-  const isWork = !isWindowMode && activeDef.name === "Work";
+  const isWork = !isWindowMode && (activeDef.name === "Work" || activeDef.name === "School");
 
   const s = parseClock(start);
   const rawE = parseClock(end);
@@ -356,7 +356,7 @@ export function CommitmentSheet({
                   <div>
                     <div className="toggle-title">Commute</div>
                     <div className="toggle-sub">
-                      Add travel time before and after work.
+                      Add travel time before and after {activeDef.name.toLowerCase()}.
                     </div>
                   </div>
                   <button

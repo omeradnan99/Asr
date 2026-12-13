@@ -23,7 +23,8 @@ export interface QuizAnswers {
   wakeUp: number;
   /** Bedtime in minutes after midnight. */
   bedtime: number;
-  /** Whether the user has Work scheduled */
+  /** Work and school share the same hours and travel rules. */
+  dayActivity?: "Work" | "School";
   hasWork: boolean;
   workStart: number;
   workEnd: number;
@@ -72,6 +73,7 @@ export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
     suhoorDuration,
     wakeUp,
     bedtime: 22 * 60 + 30,
+    dayActivity: "Work",
     hasWork: true,
     workStart: 8 * 60 + 30,
     workEnd: 16 * 60 + 30,
@@ -81,7 +83,7 @@ export function defaultQuizAnswers(prayers: PrayerTimes): QuizAnswers {
     hasNap: false,
     napStart,
     napDuration: 60,
-    hasWorkout: true,
+    hasWorkout: false,
     workoutStart,
     workoutDuration: 45,
     iftarDuration: 45,
@@ -184,7 +186,7 @@ function splitAroundPauses(
   return pieces.filter((seg) => seg.end - seg.start >= 15);
 }
 
-/** Build a schedule of the 12 standardized activities from chronological quiz answers. */
+/** Build a schedule of the selected activities from chronological quiz answers. */
 export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes): Commitment[] {
   const list: Commitment[] = [];
 
@@ -266,7 +268,7 @@ export function buildScheduleFromQuiz(answers: QuizAnswers, prayers: PrayerTimes
       const flex = answers.workFlexible && workPieces.length === 1;
       list.push({
         id: idx === 0 ? "q-work" : `q-work-${idx + 1}`,
-        name: "Work",
+        name: answers.dayActivity ?? "Work",
         category: "work",
         start: mod(piece.start),
         end: mod(piece.end),

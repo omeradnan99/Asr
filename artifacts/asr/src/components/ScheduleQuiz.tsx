@@ -18,7 +18,7 @@ import {
   type QuizAnswers,
 } from "../engine/quiz";
 import { buildTimeline } from "../engine/schedule";
-import { formatCompact, formatTime, mod } from "../engine/time";
+import { formatCompact, formatTime, formatRange, mod } from "../engine/time";
 import type {
   Commitment,
   JuristicSchool,
@@ -26,7 +26,6 @@ import type {
   Settings,
   UserLocation,
 } from "../engine/types";
-import { anchorsFromPrayers, skyColorAt } from "../sky";
 
 interface Props {
   stepSlot?: HTMLElement | null;
@@ -46,32 +45,32 @@ const STEPS = [
     label: "Location",
     caption: "Location",
     icon: "location",
-    title: "Where are you spending Ramadan?",
+    title: "Which city are you in?",
   },
   {
     id: "morning",
-    label: "Pre-dawn",
+    label: "Suhoor & Fajr",
     caption: "Morning",
     icon: "sunrise",
-    title: "When do you wake up?",
+    title: "How long do you need for Suhoor?",
   },
   {
     id: "midday",
-    label: "Work & Midday",
-    caption: "Work",
+    label: "Work, school & naps",
+    caption: "Daytime",
     icon: "work",
-    title: "What are your work hours?",
+    title: "Do you have work or school?",
   },
   {
     id: "evening",
-    label: "Afternoon & Iftar",
+    label: "Iftar & exercise",
     caption: "Evening",
     icon: "sunset",
-    title: "What’s your evening like?",
+    title: "How long do you need for Iftar?",
   },
   {
     id: "night",
-    label: "Night & Sleep",
+    label: "Bedtime & Taraweeh",
     caption: "Night",
     icon: "bed",
     title: "When do you go to bed?",
@@ -184,43 +183,8 @@ export function ScheduleQuiz({
     () => buildTimeline(previewCommitments, settings.minWindowMinutes),
     [previewCommitments, settings.minWindowMinutes],
   );
-  const previewAnchors = useMemo(() => anchorsFromPrayers(prayers), [prayers]);
-
-  const liveBarPieces = useMemo(() => {
-    const out: {
-      key: string;
-      start: number;
-      width: number;
-      isFree: boolean;
-      conflict: boolean;
-      color: string;
-    }[] = [];
-    for (const s of previewTimeline.segments) {
-      const st = mod(s.start);
-      const span = s.duration;
-      const chunks: [number, number][] =
-        st + span <= 1440
-          ? [[st, st + span]]
-          : [
-              [st, 1440],
-              [0, st + span - 1440],
-            ];
-      chunks.forEach(([a, b], idx) => {
-        const w = b - a;
-        if (w <= 0) return;
-        out.push({
-          key: `${s.kind}-${s.start}-${idx}`,
-          start: a,
-          width: w,
-          conflict: s.kind === "conflict",
-          isFree: s.kind === "free",
-          color: skyColorAt((a + b) / 2, previewAnchors),
-        });
-      });
-    }
-    return out;
-  }, [previewTimeline.segments, previewAnchors]);
-
+  const invalidHours = answers.hasWork && answers.workStart === answers.workEnd;
+  const invalidSleep = answers.wakeUp === answers.bedtime;
   const curStep = STEPS[step];
 
   const handleFinish = () =>
@@ -353,7 +317,9 @@ export function ScheduleQuiz({
                 </button>
                 <div hidden={!expanded} id="prayer-controls">
                   <div className="quiz-row">
-                    <span className="quiz-label">Asr calculation</span>
+                    <span className="quiz-label">
+                      Which Asr time do you follow?
+                    </span>
                     <div className="quiz-choices">
                       <button
                         type="button"
@@ -363,6 +329,15 @@ export function ScheduleQuiz({
                         onClick={() => changeSchool("standard")}
                       >
                         Standard
+                        <small>
+                          {formatTime(
+                            calculatePrayerTimes({
+                              ...location,
+                              method,
+                              school: "standard",
+                            }).Asr,
+                          )}
+                        </small>
                       </button>
                       <button
                         type="button"
@@ -372,12 +347,23 @@ export function ScheduleQuiz({
                         onClick={() => changeSchool("hanafi")}
                       >
                         Hanafi
+                        <small>
+                          {formatTime(
+                            calculatePrayerTimes({
+                              ...location,
+                              method,
+                              school: "hanafi",
+                            }).Asr,
+                          )}
+                        </small>
                       </button>
                     </div>
                   </div>
 
                   <div className="quiz-row">
-                    <span className="quiz-label">Time per prayer</span>
+                    <span className="quiz-label">
+                      How long do you need for each prayer?
+                    </span>
                     <div className="quiz-choices">
                       {[10, 15, 20, 30].map((m) => (
                         <button
@@ -407,6 +393,7 @@ export function ScheduleQuiz({
               patch={patchAnswers}
               workOverlaps={workOverlaps}
               conflicts={previewTimeline.conflicts}
+              goToStep={goToStep}
             />
           )}
         </div>
@@ -425,6 +412,10 @@ export function ScheduleQuiz({
             type="button"
             className="quiz-nav-next"
             data-testid="button-next"
+            disabled={
+              (step === 2 && invalidHours) ||
+              (step === 4 && (invalidHours || invalidSleep))
+            }
 
             onClick={() =>
               step < STEPS.length - 1
@@ -438,7 +429,7 @@ export function ScheduleQuiz({
               ? "Continue"
               : replacing
                 ? "Save changes"
-                : "Build my day"}{" "}
+                : "Create my plan"}{" "}
             <ControlIcon name="arrow" />
           </button>
         </div>
@@ -446,7 +437,7 @@ export function ScheduleQuiz({
       {confirming && (
         <Confirm
           title="Replace your schedule?"
-          message="This rebuilds your day from these answers. Individual edits and added tasks will be replaced."
+          message="Your new plan will replace your old one, including any tasks you added or changed."
           action="Replace schedule"
           onConfirm={handleFinish}
           onClose={() => setConfirming(false)}
@@ -455,72 +446,36 @@ export function ScheduleQuiz({
       {step > 0 && (
         <details
           key={step}
-          open={step === 4}
           className="quiz-live-preview"
           aria-live="polite"
           data-testid="status-day-estimate"
         >
           <summary className="quiz-live-head">
-            <span className="sr-only">
-              {step === 4 ? "Your day" : "Day estimate"}
-            </span>
-            <span className="quiz-live-stats">
-              <strong>
-                {formatCompact(previewTimeline.meaningfulMinutes)}
-              </strong>{" "}
-              open <i>·</i>{" "}
-              <strong>{formatCompact(previewTimeline.sleepMinutes)}</strong>{" "}
-              sleep
-            </span>
-            <ControlIcon name="chevron" />
+            See my day <ControlIcon name="chevron" />
           </summary>
-          <svg
-            className="quiz-live-bar"
-            viewBox="0 0 1440 16"
-            preserveAspectRatio="none"
-            role="img"
-            aria-label={`Live preview: ${formatCompact(previewTimeline.meaningfulMinutes)} open time and ${formatCompact(previewTimeline.sleepMinutes)} sleep.`}
-          >
-            <defs>
-              <pattern
-                id="preview-hatch"
-                width="12"
-                height="8"
-                patternUnits="userSpaceOnUse"
-                patternTransform="skewX(-45)"
-              >
-                <rect width="12" height="8" fill="var(--dial-hatch-bg)" />
-                <rect width="5" height="8" fill="var(--dial-hatch-stripe)" />
-              </pattern>
-            </defs>
-            <rect
-              x="0"
-              y="2"
-              width="1440"
-              height="12"
-              rx="6"
-              fill="var(--bar-rail-fill)"
-            />
-            {liveBarPieces.map((p) => (
-              <rect
-                key={p.key}
-                x={p.start + 1.5}
-                y={p.isFree ? 1.5 : 3.5}
-                width={Math.max(2, p.width - 3)}
-                height={p.isFree ? 13 : 9}
-                rx="4"
-                fill={
-                  p.conflict
-                    ? "url(#preview-hatch)"
-                    : p.isFree
-                      ? "var(--dial-free-end)"
-                      : p.color
-                }
-                stroke={p.isFree ? "var(--dial-free-outline)" : "none"}
-                strokeWidth={p.isFree ? 2 : 0}
-              />
-            ))}
-          </svg>
+          <div className="day-review">
+            <p>
+              {formatCompact(previewTimeline.meaningfulMinutes)} free ·{" "}
+              {formatCompact(previewTimeline.sleepMinutes)} sleep
+            </p>
+            {[...previewCommitments]
+              .sort(
+                (a, b) =>
+                  mod(a.start - answers.wakeUp) - mod(b.start - answers.wakeUp),
+              )
+              .map((item) => (
+                <div key={item.id}>
+                  <span>
+                    {item.name === "Commute"
+                      ? "Travel"
+                      : item.name === "Workout"
+                        ? "Exercise"
+                        : item.name}
+                  </span>
+                  <span>{formatRange(item.start, item.end)}</span>
+                </div>
+              ))}
+          </div>
         </details>
       )}
     </div>

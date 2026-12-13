@@ -206,7 +206,7 @@ test("automatic wake follows Suhoor, Fajr and midnight even for previously saved
     345,
   );
   assert.equal(restoreMorning(earlier, { ...prayers, Fajr: 30 }).wakeUp, 1410);
-  const manual = { ...initial, wakeUp:240, autoWake: false };
+  const manual = { ...initial, wakeUp: 240, autoWake: false };
   const saved = parseState(
     JSON.stringify({ ...defaultState(), quizAnswers: manual }),
   ).quizAnswers!;
@@ -217,4 +217,56 @@ test("automatic wake follows Suhoor, Fajr and midnight even for previously saved
     buildScheduleFromQuiz(moved, next).find((c) => c.name === "Sleep")?.end,
     345,
   );
+});
+
+test("School keeps prayer breaks and travel through edits and saving; No work removes both rides", () => {
+  const prayers = {
+    Fajr: 345,
+    Dhuhr: 720,
+    Asr: 900,
+    Maghrib: 1050,
+    Isha: 1160,
+  };
+  const school = {
+    ...defaultQuizAnswers(prayers),
+    dayActivity: "School" as const,
+    hasCommute: true,
+    commuteMinutes: 30,
+  };
+  const day = buildScheduleFromQuiz(school, prayers);
+  const saved = parseState(
+    JSON.stringify({
+      ...defaultState(),
+      isExample: false,
+      commitments: day,
+      quizAnswers: school,
+    }),
+  );
+  assert.equal(saved.quizAnswers?.dayActivity, "School");
+  const classes = saved.commitments.filter((c) => c.name === "School");
+  assert.deepEqual(
+    classes.map((c) => [c.start, c.end]),
+    [
+      [510, 720],
+      [735, 900],
+      [915, 990],
+    ],
+  );
+  assert.equal(commuteLength(day, classes[1]), 30);
+  assert.deepEqual(
+    saveEntry(day, classes[1], 15)
+      .filter((c) => c.name === "Commute")
+      .map((c) => [c.start, c.end]),
+    [
+      [495, 510],
+      [990, 1005],
+    ],
+  );
+  const off = buildScheduleFromQuiz(
+    { ...school, hasWork: false, hasNap: true },
+    prayers,
+  );
+  assert.ok(!off.some((c) => c.category === "work"));
+  assert.ok(off.some((c) => c.name === "Midday Nap"));
+  assert.ok(off.some((c) => c.name === "Dhuhr"));
 });

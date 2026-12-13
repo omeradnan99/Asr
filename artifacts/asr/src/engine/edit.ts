@@ -4,7 +4,7 @@ import type { Commitment } from "./types";
 /** A guided workday can have several pieces. Only its outer edges have a commute. */
 function commuteEdges(day: Commitment[], work: Commitment) {
   const pieces = day.filter(
-    (c) => c.name === "Work" && /^q-work(-\d+)?$/.test(c.id),
+    (c) => (c.name === "Work" || c.name === "School") && /^q-work(-\d+)?$/.test(c.id),
   );
   const guided = pieces.some((c) => c.id === work.id);
   const start = guided ? pieces[0].start : work.start;
@@ -31,7 +31,7 @@ export function saveEntry(
   const next = previous
     ? day.map((c) => (c.id === entry.id ? entry : c))
     : [...day, entry];
-  if (entry.name !== "Work" || minutes === undefined) return next;
+  if ((entry.name !== "Work" && entry.name !== "School") || minutes === undefined) return next;
   const { start, end, toId, fromId, to, from } = commuteEdges(next, entry);
   const retained = next.filter((c) => c !== to && c !== from);
   if (!minutes) return retained;

@@ -101,6 +101,7 @@ function Durations({
   );
 }
 interface Props {
+  goToStep: (step: number) => void;
   step: number;
   a: QuizAnswers;
   p: PrayerTimes;
@@ -109,6 +110,7 @@ interface Props {
   conflicts: { a: string; b: string; minutes: number }[];
 }
 export function RoutineSteps({
+  goToStep,
   step,
   a,
   p,
@@ -119,6 +121,8 @@ export function RoutineSteps({
   const range = (start: number, length: number) =>
     `${formatTime(start)} – ${formatTime(start + length)}`;
   const morning = morningStart(p, a.suhoorDuration);
+  const activity = a.dayActivity ?? "Work";
+  const invalidHours = a.hasWork && a.workStart === a.workEnd;
   const sleepConflict = conflicts.find(
     (c) =>
       [c.a, c.b].includes("Sleep") &&
@@ -129,20 +133,7 @@ export function RoutineSteps({
   if (step === 1)
     return (
       <>
-        <div>
-          <div className="routine-highlight" role="status">
-            {formatTime(morning)}
-          </div>
-          {sleepConflict && (
-            <p className="quiz-flag" role="status">
-              Sleep overlaps{" "}
-              {sleepConflict.a === "Sleep" ? sleepConflict.b : sleepConflict.a}{" "}
-              by {formatCompact(sleepConflict.minutes)}.
-            </p>
-          )}
-        </div>
         <div className="quiz-row">
-          <span className="quiz-label">Suhoor duration</span>
           <Durations
             label="Suhoor duration"
             values={[0, 30, 45, 60]}
@@ -151,49 +142,81 @@ export function RoutineSteps({
             change={(suhoorDuration) => patch({ suhoorDuration })}
           />
         </div>
-        <div className="routine-info">
-          Fajr<span>{formatTime(p.Fajr)}</span>
+        <div aria-live="polite" className="routine-result">
+          <p>{a.suhoorDuration ? "Wake up at" : "Wake up at Fajr"}</p>
+          <div className="routine-highlight">{formatTime(morning)}</div>
+          {a.suhoorDuration > 0 && (
+            <p>Finish eating by Fajr at {formatTime(p.Fajr)}.</p>
+          )}
+          {sleepConflict && (
+            <p className="quiz-flag">
+              Your sleep and morning plans clash.{" "}
+              <button className="inline-action" onClick={() => goToStep(4)}>
+                Change bedtime
+              </button>
+            </p>
+          )}
         </div>
       </>
     );
   if (step === 2)
     return (
       <>
-        <div className="quiz-choices" role="group" aria-label="Work">
-          {["Workday", "Day off"].map((label, i) => (
-            <button
-              key={label}
-              className={`quiz-choice ${a.hasWork === (i === 0) ? "active" : ""}`}
-              aria-pressed={a.hasWork === (i === 0)}
-              onClick={() => patch({ hasWork: i === 0 })}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="quiz-choices" role="group" aria-label="Work or school">
+          {(["Work", "School", "No work"] as const).map((label) => {
+            const selected = a.hasWork
+              ? label === activity
+              : label === "No work";
+            return (
+              <button
+                key={label}
+                className={`quiz-choice ${selected ? "active" : ""}`}
+                aria-pressed={selected}
+                onClick={() =>
+                  patch(
+                    label === "No work"
+                      ? { hasWork: false }
+                      : { hasWork: true, dayActivity: label },
+                  )
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
         {a.hasWork && (
           <>
             <div className="quiz-time-pair">
               <Time
-                label="From"
+                label={`${activity} starts`}
                 id="q-work-start"
                 value={a.workStart}
                 change={(workStart) => patch({ workStart })}
               />
               <Time
-                label="To"
+                label={`${activity} ends`}
                 id="q-work-end"
                 value={a.workEnd}
                 change={(workEnd) => patch({ workEnd })}
               />
             </div>
+            {invalidHours ? (
+              <p role="alert" className="quiz-flag">
+                Pick a different end time or choose No work.
+              </p>
+            ) : (
+              a.workEnd < a.workStart && (
+                <p className="routine-note">{activity} ends the next day.</p>
+              )
+            )}
             <Option
-              label="Commute each way"
+              label="Travel each way"
               value={a.hasCommute ? `${a.commuteMinutes} min` : "None"}
             >
               <Durations
                 commute
-                label="Commute each way"
+                label="Travel each way"
                 values={[0, 15, 30, 45, 60, 90]}
                 value={a.hasCommute ? a.commuteMinutes : 0}
                 change={(commuteMinutes) =>
@@ -203,14 +226,16 @@ export function RoutineSteps({
             </Option>
             {workOverlaps.map((f) => (
               <p role="status" className="quiz-flag" key={f.kind}>
-                Work overlaps with {f.label} ({formatTime(f.windowStart)} –{" "}
+                {activity}
+                {a.hasCommute ? " or travel" : ""} takes up time for{" "}
+                {f.label.replace(" / ", " and ")} ({formatTime(f.windowStart)} –{" "}
                 {formatTime(f.windowEnd)}).
               </p>
             ))}
           </>
         )}
         <Option
-          label="Midday nap"
+          label="Nap"
           value={
             a.hasNap
               ? `${a.napDuration} min · ${formatTime(a.napStart)}`
@@ -228,7 +253,7 @@ export function RoutineSteps({
           {a.hasNap && (
             <Time
               id="q-nap-start"
-              label="Nap starts"
+              label="Start time"
               value={a.napStart}
               change={(napStart) => patch({ napStart })}
             />
@@ -239,24 +264,21 @@ export function RoutineSteps({
   if (step === 3)
     return (
       <>
-        <div>
+        <Durations
+          label="Time for Iftar"
+          values={[30, 45, 60]}
+          value={a.iftarDuration}
+          change={(iftarDuration) => patch({ iftarDuration })}
+        />
+        <div className="routine-result" aria-live="polite">
+          <p>Maghrib prayer at {formatTime(p.Maghrib)}</p>
+          <p>Meal after prayer</p>
           <div className="routine-highlight">
             {range(iftar, a.iftarDuration)}
           </div>
-          <p className="routine-note">
-            Iftar after Maghrib · {formatTime(p.Maghrib)}
-          </p>
         </div>
-        <Option label="Iftar duration" value={`${a.iftarDuration} min`}>
-          <Durations
-            label="Iftar duration"
-            values={[30, 45, 60]}
-            value={a.iftarDuration}
-            change={(iftarDuration) => patch({ iftarDuration })}
-          />
-        </Option>
         <Option
-          label="Workout"
+          label="Exercise"
           value={
             a.hasWorkout
               ? `${a.workoutDuration} min · ${formatTime(a.workoutStart)}`
@@ -264,7 +286,7 @@ export function RoutineSteps({
           }
         >
           <Durations
-            label="Workout duration"
+            label="Exercise time"
             values={[0, 30, 45, 60]}
             value={a.hasWorkout ? a.workoutDuration : 0}
             change={(m) =>
@@ -277,7 +299,7 @@ export function RoutineSteps({
           {a.hasWorkout && (
             <Time
               id="q-wo-start"
-              label="Workout starts"
+              label="Start time"
               value={a.workoutStart}
               change={(workoutStart) => patch({ workoutStart })}
             />
@@ -296,8 +318,9 @@ export function RoutineSteps({
           change={(bedtime) => patch({ bedtime })}
         />
         <p className="routine-note">
-          {formatCompact(mod(a.wakeUp - a.bedtime))} overnight · Wake at{" "}
-          {formatTime(a.wakeUp)}
+          {a.wakeUp === a.bedtime
+            ? "Choose a bedtime different from when you wake up."
+            : `Wake up at ${formatTime(a.wakeUp)} · ${formatCompact(mod(a.wakeUp - a.bedtime))} of sleep`}
         </p>
       </div>
       <Option
@@ -317,15 +340,70 @@ export function RoutineSteps({
           change={(taraweehDuration) => patch({ taraweehDuration })}
         />
       </Option>
+      {invalidHours && (
+        <p className="quiz-flag">
+          {activity} starts and ends at the same time.{" "}
+          <button className="inline-action" onClick={() => goToStep(2)}>
+            Change hours
+          </button>
+        </p>
+      )}
       {conflicts.length > 0 && (
         <div className="quiz-flags" role="status">
-          {conflicts.map((c, i) => (
-            <p key={i} className="quiz-flag">
-              {c.a} and {c.b} overlap by {formatCompact(c.minutes)}.
+          {scheduleWarnings(conflicts).map(({ target, message, link }) => (
+            <p className="quiz-flag" key={target}>
+              {message}{" "}
+              {target !== 4 && (
+                <button
+                  className="inline-action"
+                  onClick={() => goToStep(target)}
+                >
+                  {link}
+                </button>
+              )}
             </p>
           ))}
         </div>
       )}
     </>
   );
+}
+
+// A single trip can overlap both prayer and a meal. Offer one fix per step.
+function scheduleWarnings(conflicts: Props["conflicts"]) {
+  const groups = new Map<number, Set<string>>();
+  const links = [
+    "Check prayer times",
+    "Change Suhoor",
+    "Change hours",
+    "Change evening plans",
+    "",
+  ];
+  for (const { a, b } of conflicts) {
+    const names = [a, b];
+    const has = (...options: string[]) =>
+      names.some((n) => options.includes(n));
+    const target = has("Workout")
+      ? 3
+      : has("Work", "School", "Commute", "Midday Nap")
+        ? 2
+        : has("Sleep", "Taraweeh")
+          ? 4
+          : has("Iftar")
+            ? 3
+            : has("Suhoor")
+              ? 1
+              : 0;
+    const labels = groups.get(target) ?? new Set<string>();
+    for (const name of names)
+      labels.add(
+        name === "Commute" ? "travel" : name === "Workout" ? "exercise" : name,
+      );
+    groups.set(target, labels);
+  }
+  return Array.from(groups, ([target, labels]) => ({
+    target,
+    message: `Times overlap: ${Array.from(labels).join(", ")}.`,
+    link: links[target],
+  }));
 }

@@ -272,7 +272,7 @@ export default function App() {
           mode={sheet.mode}
           anchors={anchors}
           existingCommuteMinutes={
-            sheet.initial?.name === "Work"
+            sheet.initial?.name === "Work" || sheet.initial?.name === "School"
               ? commuteLength(state.commitments, sheet.initial)
               : undefined
           }

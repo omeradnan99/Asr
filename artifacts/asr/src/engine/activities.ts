@@ -7,6 +7,7 @@ export type ScheduleActivityName =
   | "Suhoor"
   | "Fajr"
   | "Work"
+  | "School"
   | "Commute"
   | "Midday Nap"
   | "Dhuhr"
@@ -36,6 +37,7 @@ export const ACTIVITIES: ActivityDef[] = [
   { name: "Suhoor", category: "other", isPrayer: false, defaultStart: hm(4, 30), defaultDuration: 45 },
   { name: "Fajr", category: "masjid", isPrayer: true, defaultStart: hm(5, 15), defaultDuration: PRAYER_DURATION },
   { name: "Work", category: "work", isPrayer: false, defaultStart: hm(8, 30), defaultDuration: 255 },
+  { name: "School", category: "work", isPrayer: false, defaultStart: hm(8, 30), defaultDuration: 390 },
   { name: "Commute", category: "work", isPrayer: false, defaultStart: hm(8, 0), defaultDuration: 30 },
   { name: "Midday Nap", category: "sleep", isPrayer: false, defaultStart: hm(14, 0), defaultDuration: 120 },
   { name: "Dhuhr", category: "masjid", isPrayer: true, defaultStart: hm(12, 45), defaultDuration: PRAYER_DURATION },

@@ -22,3 +22,8 @@ The user requested a "modern nice charcoal gradient. No more changing with the t
 The attachment is displayed at a reduced size in chat. Sample colors and compare proportions using the image's native dimensions or normalized coordinates, not coordinates copied directly from the displayed thumbnail.
 
 **Why:** sampling thumbnail coordinates in the native image can select the background instead of the intended panel or text.
+
+## Setup reading level
+The user wants “every part easy for a 10 year old to understand.”
+**Why:** they found the questionnaire confusing even after simplifying its appearance.
+**How to apply:** ask about the choice the person makes, not the calculated result. Use everyday language and clear opt-outs.

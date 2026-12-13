@@ -170,3 +170,14 @@ details[open]>summary .control-icon { transform:rotate(180deg); }
  .quiz-time-pair input { font-size:14px; padding:0 2px; }
  .routine-option summary,.routine-info,.routine-option summary span,.routine-note,.routine-info span { font-size:14px; }
 }
+
+#prayer-controls small { display:block; color:var(--text-2); font-size:13px; font-weight:400; }
+#prayer-controls .quiz-choice:has(small) { padding-block:8px; }
+.routine-result { display:grid; gap:6px; color:var(--text-2); font-size:15px; }
+.routine-result .routine-highlight { font-variant-numeric:tabular-nums; }
+.quiz-live-preview .quiz-live-head { color:var(--text-2); font-size:15px; }
+.day-review { display:grid; gap:10px; animation:enter .18s var(--ease-out); font-size:14px; }
+.day-review p { color:var(--sand-glow); padding-bottom:6px; }
+.day-review div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px; }
+.day-review div span:last-child { font-variant-numeric:tabular-nums; color:var(--text-2); }
+.quiz-screen .quiz-nav-next:disabled { cursor:not-allowed; }
