@@ -162,8 +162,7 @@ export function tzOffsetForIana(tz: string, date: Date): number | null {
   }
 }
 
-/** Pure, offline astronomical calculation of the 5 daily prayer times in minutes after midnight. */
-export function calculatePrayerTimes(input: PrayerCalcInput): PrayerTimes {
+function solarDay(input: PrayerCalcInput) {
   const d = input.date ?? new Date();
   const tz =
     input.tzOffsetHours ??
@@ -173,7 +172,23 @@ export function calculatePrayerTimes(input: PrayerCalcInput): PrayerTimes {
   const { decl, eqTime } = solarPosition(jd + 0.5);
 
   const solarNoon = 12 + tz - input.lng / 15 - eqTime;
-  const sunHorizon = hourAngle(0.833, input.lat, decl) ?? 6;
+  const sunHorizon = hourAngle(0.833, input.lat, decl) ;
+  return { solarNoon, decl, horizon: sunHorizon };
+}
+
+/** Conservative local bounds: 15 minutes after sunrise to 10 before transit. */
+export function duhaWindow(input:PrayerCalcInput) {
+  const {solarNoon,horizon}=solarDay(input);
+  if(horizon===null)return null;
+  const start=Math.ceil((solarNoon-horizon)*60)+15;
+  const end=Math.floor(solarNoon*60)-10;
+  return start>=0 && start<end && end<1440 ? {start,end} : null;
+}
+
+/** Pure, offline astronomical calculation of the 5 daily prayer times in minutes after midnight. */
+export function calculatePrayerTimes(input: PrayerCalcInput): PrayerTimes {
+  const {solarNoon,decl,horizon}=solarDay(input);
+  const sunHorizon=horizon??6;
   const sunrise = solarNoon - sunHorizon;
   const sunset = solarNoon + sunHorizon;
   const nightHours = 24 - (sunset - sunrise);

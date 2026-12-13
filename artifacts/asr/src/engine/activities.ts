@@ -3,6 +3,9 @@ import type { Category } from "./types";
 export const PRAYER_DURATION = 0;
 
 export type ScheduleActivityName =
+  | "Ishraq/Duha"
+  | "Get Together"
+  | "Custom"
   | "Sleep"
   | "Suhoor"
   | "Fajr"
@@ -32,6 +35,12 @@ export interface ActivityDef {
 
 const hm = (h: number, m = 0) => h * 60 + m;
 
+export const EXTRAS:ActivityDef[]=[
+ {name:"Ishraq/Duha",category:"masjid",isPrayer:false,defaultStart:hm(8,0),defaultDuration:15},
+ {name:"Get Together",category:"other",isPrayer:false,defaultStart:hm(18,0),defaultDuration:120},
+ {name:"Custom",category:"other",isPrayer:false,defaultStart:hm(12,0),defaultDuration:60},
+];
+
 export const ACTIVITIES: ActivityDef[] = [
   { name: "Sleep", category: "sleep", isPrayer: false, defaultStart: hm(22, 30), defaultDuration: 360 },
   { name: "Suhoor", category: "other", isPrayer: false, defaultStart: hm(4, 30), defaultDuration: 45 },
@@ -47,6 +56,7 @@ export const ACTIVITIES: ActivityDef[] = [
   { name: "Maghrib", category: "masjid", isPrayer: true, defaultStart: hm(18, 15), defaultDuration: PRAYER_DURATION },
   { name: "Isha", category: "masjid", isPrayer: true, defaultStart: hm(20, 15), defaultDuration: PRAYER_DURATION },
   { name: "Taraweeh", category: "masjid", isPrayer: false, defaultStart: hm(20, 30), defaultDuration: 75 },
+  ...EXTRAS,
 ];
 
 export const WINDOW_TASKS: ActivityDef[] = [
@@ -68,7 +78,7 @@ export function isWindowTask(name: string): name is WindowTaskName {
 }
 
 export function getActivityDef(name: string): ActivityDef {
-  return ACTIVITY_MAP[name] ?? ACTIVITIES[0];
+  return Object.hasOwn(ACTIVITY_MAP,name) ? ACTIVITY_MAP[name] : ACTIVITY_MAP.Custom;
 }
 
 export type SalahBlockReason = "before_dhuhr" | "between_dhuhr_and_asr" | "both";

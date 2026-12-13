@@ -6,6 +6,7 @@ import type { SkyAnchors } from "../sky";
 import type { AppState } from "../store";
 
 interface Props {
+  week: React.ReactNode;
   state: AppState;
   anchors: SkyAnchors;
   onSetup: () => void;
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function Plan({
+  week,
   state,
   anchors,
   onAddNew,
@@ -61,6 +63,7 @@ export function Plan({
         </div>
       </div>
 
+      {week}
       {timeline.conflicts.length > 0 && (
         <div className="quiet-alert" role="status">
           <p>

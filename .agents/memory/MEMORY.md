@@ -1,2 +1,3 @@
 - [Asr visual brief](visual-verification.md) — design constraints and control preferences.
 - [Reference theme and fixed charcoal](reference-theme.md) — Calibrate typography with the user's later minimalist setup and fixed gradient override.
+- [Optional prayer window](duha.md) — distinguish the planning buffer from a universal prayer rule.

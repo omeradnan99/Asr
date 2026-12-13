@@ -28,6 +28,7 @@ import type {
 } from "../engine/types";
 
 interface Props {
+  date?: Date;
   stepSlot?: HTMLElement | null;
   settings: Settings;
   initialAnswers?: QuizAnswers;
@@ -78,6 +79,7 @@ const STEPS = [
 ] as const;
 
 export function ScheduleQuiz({
+  date,
   stepSlot,
   settings,
   initialAnswers,
@@ -112,13 +114,14 @@ export function ScheduleQuiz({
   const prayers: PrayerTimes = useMemo(
     () =>
       calculatePrayerTimes({
+        date,
         lat: location.lat,
         lng: location.lng,
         tz: location.tz,
         method,
         school,
       }),
-    [location.lat, location.lng, location.tz, method, school],
+    [date, location.lat, location.lng, location.tz, method, school],
   );
 
   const [answers, setAnswers] = useState<QuizAnswers>(() =>
@@ -163,7 +166,7 @@ export function ScheduleQuiz({
   const changeSchool = (value: JuristicSchool) => {
     setSchool(value);
     updateSuggestions(
-      calculatePrayerTimes({ ...location, method, school: value }),
+      calculatePrayerTimes({ date, ...location, method, school: value }),
     );
   };
 
@@ -171,7 +174,7 @@ export function ScheduleQuiz({
     setLocation(next);
     setMethod(nextMethod);
     updateSuggestions(
-      calculatePrayerTimes({ ...next, method: nextMethod, school }),
+      calculatePrayerTimes({ date, ...next, method: nextMethod, school }),
     );
   }
 
@@ -332,6 +335,7 @@ export function ScheduleQuiz({
                         <small>
                           {formatTime(
                             calculatePrayerTimes({
+                              date,
                               ...location,
                               method,
                               school: "standard",
@@ -350,6 +354,7 @@ export function ScheduleQuiz({
                         <small>
                           {formatTime(
                             calculatePrayerTimes({
+                              date,
                               ...location,
                               method,
                               school: "hanafi",

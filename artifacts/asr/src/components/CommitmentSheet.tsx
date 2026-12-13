@@ -2,6 +2,8 @@ import { Confirm, Modal } from "./Modal";
 import { useState } from "react";
 import {
   ACTIVITIES,
+  EXTRAS,
+  ACTIVITY_MAP,
   PRAYER_DURATION,
   WINDOW_TASKS,
   getActivityDef,
@@ -23,6 +25,7 @@ import type { Commitment } from "../engine/types";
 import type { SkyAnchors } from "../sky";
 
 interface Props {
+  duha?: { start: number; end: number } | null;
   initial: Commitment | null;
   mode?: "schedule" | "window";
   anchors: SkyAnchors;
@@ -53,6 +56,7 @@ function salahBlockMessage(
 }
 
 export function CommitmentSheet({
+  duha,
   initial,
   mode,
   anchors,
@@ -65,7 +69,12 @@ export function CommitmentSheet({
 }: Props) {
   const isWindowMode =
     mode === "window" || (initial !== null && isWindowTask(initial.name));
-  const choices = isWindowMode ? WINDOW_TASKS : ACTIVITIES;
+  const choices = isWindowMode
+    ? [...WINDOW_TASKS, ...EXTRAS]
+    : ACTIVITIES.filter((a) => !a.isPrayer || initial?.name === a.name);
+  const [custom, setCustom] = useState(
+    initial && !Object.hasOwn(ACTIVITY_MAP, initial.name) ? initial.name : "",
+  );
   const initialDef = initial
     ? getActivityDef(initial.name)
     : isWindowMode
@@ -107,7 +116,14 @@ export function CommitmentSheet({
 
   const activeDef = getActivityDef(activityName);
   const isPrayer = activeDef.isPrayer;
-  const isWork = !isWindowMode && (activeDef.name === "Work" || activeDef.name === "School");
+  const isDuha = activityName === "Ishraq/Duha";
+  const duhaHint = duha
+    ? `Available ${formatRange(duha.start, duha.end)} · 15 min after sunrise until 10 min before solar noon.`
+    : duha === null
+      ? "No safe sunrise window for this date and location."
+      : "Choose your city in Preferences first to calculate local times.";
+  const isWork =
+    !isWindowMode && (activeDef.name === "Work" || activeDef.name === "School");
 
   const s = parseClock(start);
   const rawE = parseClock(end);
@@ -125,7 +141,26 @@ export function CommitmentSheet({
     const def = getActivityDef(name);
     setActivityName(name);
     setError("");
-    if (def.isPrayer) {
+    if (name === "Ishraq/Duha") {
+      setFlexible(false);
+      if (duha) {
+        const candidate = defaultStart ?? duha.start;
+        const begin =
+          candidate >= duha.start && candidate < duha.end
+            ? candidate
+            : duha.start;
+        setStart(toClock(begin));
+        setEnd(
+          toClock(
+            Math.min(
+              duha.end,
+              begin + 15,
+              defaultEnd && defaultEnd > begin ? defaultEnd : duha.end,
+            ),
+          ),
+        );
+      }
+    } else if (def.isPrayer) {
       setFlexible(false);
       const curStart = s ?? def.defaultStart;
       setStart(toClock(curStart));
@@ -149,16 +184,34 @@ export function CommitmentSheet({
       return setError(salahBlockMessage(salahBlockReason, anchors));
     }
 
+    if (
+      isDuha &&
+      (!duha || s < duha.start || effectiveEnd > duha.end || s >= effectiveEnd)
+    )
+      return setError(
+        "Choose a start and end within the available prayer time.",
+      );
+    if (activityName === "Custom") {
+      if (!custom.trim()) return setError("Give this activity a name.");
+      if (
+        Object.keys(ACTIVITY_MAP).some(
+          (n) => n.toLowerCase() === custom.trim().toLowerCase(),
+        )
+      )
+        return setError(
+          "That name is already in the planner. Choose a different name.",
+        );
+    }
     const commitment: Commitment = {
       id: initial?.id ?? newId(),
-      name: activeDef.name,
+      name: activityName === "Custom" ? custom.trim() : activeDef.name,
       category: activeDef.category,
       start: s,
       end: effectiveEnd,
-      flexible: isPrayer ? false : flexible,
+      flexible: isPrayer || isDuha ? false : flexible,
     };
 
-    if (!isPrayer && flexible) {
+    if (!isPrayer && !isDuha && flexible) {
       const a = parseClock(earliest);
       const b = parseClock(latest);
       if (a === null || b === null)
@@ -249,13 +302,34 @@ export function CommitmentSheet({
               })}
             </div>
           )}
-          {salahBlockReason !== null && (
+          {activityName === "Salah" && salahBlockReason !== null && (
             <p className="field-hint">
               {salahBlockMessage(salahBlockReason, anchors)}
             </p>
           )}
         </div>
 
+        {activityName === "Custom" && (
+          <div className="field">
+            <label htmlFor="custom-name">Activity name</label>
+            <input
+              className="glass-input"
+              id="custom-name"
+              value={custom}
+              placeholder="e.g. Visit Grandma"
+              maxLength={80}
+              onChange={(e) => {
+                setCustom(e.target.value);
+                setError("");
+              }}
+            />
+          </div>
+        )}
+        {isDuha && (
+          <p className="field-hint" role="status">
+            {duhaHint}
+          </p>
+        )}
         {isPrayer ? (
           <>
             <div className="two-col">
@@ -284,7 +358,10 @@ export function CommitmentSheet({
                   className="glass-input"
                   type="time"
                   value={end}
-                  onChange={(x) => setEnd(x.target.value)}
+                  onChange={(x) => {
+                    setEnd(x.target.value);
+                    setError("");
+                  }}
                 />
               </div>
             </div>
@@ -325,8 +402,13 @@ export function CommitmentSheet({
                   id="c-start"
                   className="glass-input"
                   type="time"
+                  min={isDuha && duha ? toClock(duha.start) : undefined}
+                  max={isDuha && duha ? toClock(duha.end) : undefined}
                   value={start}
-                  onChange={(x) => setStart(x.target.value)}
+                  onChange={(x) => {
+                    setStart(x.target.value);
+                    setError("");
+                  }}
                 />
               </div>
               <div className="field">
@@ -335,8 +417,13 @@ export function CommitmentSheet({
                   id="c-end"
                   className="glass-input"
                   type="time"
+                  min={isDuha && duha ? toClock(duha.start) : undefined}
+                  max={isDuha && duha ? toClock(duha.end) : undefined}
                   value={end}
-                  onChange={(x) => setEnd(x.target.value)}
+                  onChange={(x) => {
+                    setEnd(x.target.value);
+                    setError("");
+                  }}
                 />
               </div>
             </div>
@@ -356,7 +443,8 @@ export function CommitmentSheet({
                   <div>
                     <div className="toggle-title">Commute</div>
                     <div className="toggle-sub">
-                      Add travel time before and after {activeDef.name.toLowerCase()}.
+                      Add travel time before and after{" "}
+                      {activeDef.name.toLowerCase()}.
                     </div>
                   </div>
                   <button
@@ -392,55 +480,59 @@ export function CommitmentSheet({
               </>
             )}
 
-            <div className="toggle-row">
-              <div>
-                <div className="toggle-title">Flexible timing</div>
-                <div className="toggle-sub">
-                  Allow Asr to shift this session when making room.
+            {!isDuha && (
+              <>
+                <div className="toggle-row">
+                  <div>
+                    <div className="toggle-title">Flexible timing</div>
+                    <div className="toggle-sub">
+                      Allow Asr to shift this session when making room.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Flexible timing"
+                    aria-checked={flexible}
+                    className={`glass-switch ${flexible ? "on" : ""}`}
+                    onClick={() => {
+                      const next = !flexible;
+                      setFlexible(next);
+                      if (next && s !== null && effectiveEnd !== null) {
+                        setEarliest(toClock(mod(s - 60)));
+                        setLatest(toClock(mod(effectiveEnd + 60)));
+                      }
+                    }}
+                  >
+                    <span className="glass-switch-thumb" />
+                  </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-label="Flexible timing"
-                aria-checked={flexible}
-                className={`glass-switch ${flexible ? "on" : ""}`}
-                onClick={() => {
-                  const next = !flexible;
-                  setFlexible(next);
-                  if (next && s !== null && effectiveEnd !== null) {
-                    setEarliest(toClock(mod(s - 60)));
-                    setLatest(toClock(mod(effectiveEnd + 60)));
-                  }
-                }}
-              >
-                <span className="glass-switch-thumb" />
-              </button>
-            </div>
 
-            {flexible && (
-              <div className="two-col">
-                <div className="field">
-                  <label htmlFor="c-early">Earliest start</label>
-                  <input
-                    id="c-early"
-                    className="glass-input"
-                    type="time"
-                    value={earliest}
-                    onChange={(x) => setEarliest(x.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="c-late">Latest finish</label>
-                  <input
-                    id="c-late"
-                    className="glass-input"
-                    type="time"
-                    value={latest}
-                    onChange={(x) => setLatest(x.target.value)}
-                  />
-                </div>
-              </div>
+                {flexible && (
+                  <div className="two-col">
+                    <div className="field">
+                      <label htmlFor="c-early">Earliest start</label>
+                      <input
+                        id="c-early"
+                        className="glass-input"
+                        type="time"
+                        value={earliest}
+                        onChange={(x) => setEarliest(x.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="c-late">Latest finish</label>
+                      <input
+                        id="c-late"
+                        className="glass-input"
+                        type="time"
+                        value={latest}
+                        onChange={(x) => setLatest(x.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
@@ -475,6 +567,7 @@ export function CommitmentSheet({
               Cancel
             </button>
             <button
+              disabled={isDuha && !duha}
               data-testid="button-save"
               type="submit"
               className="glass-primary"

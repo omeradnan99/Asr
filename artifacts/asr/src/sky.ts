@@ -134,11 +134,12 @@ export const PRAYER_NAMES = [
 export function anchorsFor(
   settings: Settings,
   commitments: Commitment[] = [],
+  date?:Date,
 ): SkyAnchors {
   if (settings.location) {
     return anchorsFromPrayers(
       calculatePrayerTimes({
-        lat: settings.location.lat,
+        date,lat: settings.location.lat,
         lng: settings.location.lng,
         tz: settings.location.tz,
         method: settings.prayerMethod,

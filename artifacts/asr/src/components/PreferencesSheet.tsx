@@ -12,6 +12,8 @@ import { formatCompact, formatTime } from "../engine/time";
 import type { Commitment, PrayerMethod, Settings } from "../engine/types";
 
 interface Props {
+  date?: Date;
+  settingsError?: string;
   settings: Settings;
   onSetup: () => void;
   onSettings: (s: Partial<Settings>) => void;
@@ -29,6 +31,8 @@ const newId = () =>
     : `c-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 export function PreferencesSheet({
+  date,
+  settingsError,
   settings,
   onSetup,
   onSettings,
@@ -56,13 +60,14 @@ export function PreferencesSheet({
   const calculatedPrayers = useMemo(() => {
     if (!settings.location) return null;
     return calculatePrayerTimes({
+      date,
       lat: settings.location.lat,
       lng: settings.location.lng,
       tz: settings.location.tz,
       method: settings.prayerMethod,
       school: settings.juristicSchool,
     });
-  }, [settings.location, settings.prayerMethod, settings.juristicSchool]);
+  }, [date, settings.location, settings.prayerMethod, settings.juristicSchool]);
 
   const handleDetectLocation = () => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
@@ -129,6 +134,7 @@ export function PreferencesSheet({
       </div>
 
       <div className="prefs-body">
+        {settingsError && <p role="alert">{settingsError}</p>}
         <p className="field-hint">Settings apply immediately on this device.</p>
         <h3>Prayer settings</h3>
         <div className="pref-section">
@@ -332,7 +338,7 @@ export function PreferencesSheet({
       {confirmReset && (
         <Confirm
           title="Reset local data?"
-          message="Erase your schedule and preferences and restore the example day?"
+          message="Erase all saved days and preferences and restore the example day?"
           action="Reset"
           onClose={() => setConfirmReset(false)}
           onConfirm={() => {
