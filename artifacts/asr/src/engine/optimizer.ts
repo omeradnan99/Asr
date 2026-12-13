@@ -96,7 +96,7 @@ const MAX_PASSES = 6;
  */
 export function refineSchedule(
   commitments: Commitment[],
-  opts: { sleepTargetMinutes: number; minWindowMinutes: number },
+  opts: { sleepTargetMinutes: number; minWindowMinutes: number; now?: number },
 ): RefineResult {
   const base = commitments.map((c) => ({ ...c }));
   const fail = (status: RefineStatus, message: string): RefineResult => ({
@@ -126,10 +126,14 @@ export function refineSchedule(
     let improved = false;
     for (let i = 0; i < current.length; i++) {
       if (!current[i].flexible) continue;
+      // Today can only move activities that have not started, including overnight spans.
+      const duration = spanMinutes(base[i].start, base[i].end);
+      if (opts.now !== undefined && (base[i].start <= opts.now || base[i].start + duration > DAY)) continue;
       let bestList = current;
       let bestScore = currentScore;
       for (const start of candidateStarts(base[i])) {
         if (start === current[i].start) continue;
+        if (opts.now !== undefined && (start < opts.now || start + duration > DAY)) continue;
         const next = current.map((c, j) => (j === i ? moveTo(c, start) : c));
         if (sleepMinutes(next) < originalSleep) continue;
         const s = score(next, base, opts.minWindowMinutes);

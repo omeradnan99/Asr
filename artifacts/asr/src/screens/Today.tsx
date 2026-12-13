@@ -1,13 +1,21 @@
-import { useMemo, useRef, useState } from "react";
-import { Radial, segmentLabel, type PrayerMark } from "../components/Radial";
-import { buildTimeline } from "../engine/schedule";
-import { formatCompact, formatDuration, formatRange } from "../engine/time";
 import { useNowMinutes } from "../hooks";
-import { PRAYER_NAMES, prayerAnchorLabel, type SkyAnchors } from "../sky";
+import { useMemo, useState } from "react";
+import { Radial } from "../components/Radial";
+import { buildTimeline } from "../engine/schedule";
+import {
+  formatCompact,
+  formatDuration,
+  formatRange,
+  formatTime,
+} from "../engine/time";
+import { todayOpenings, liveStatus, type Opening } from "../engine/today";
+
+import { PRAYER_NAMES, type SkyAnchors } from "../sky";
 import type { Commitment } from "../engine/types";
 import type { AppState } from "../store";
 
 interface Props {
+  now?: number;
   state: AppState;
   anchors: SkyAnchors;
   onMakeMoreRoom: () => void;
@@ -15,243 +23,250 @@ interface Props {
   onAddInWindow: (start: number, end: number) => void;
   onSetup: () => void;
   onOpenPlan: () => void;
+  onTomorrow: () => void;
 }
 
 export function Today({
+  now: fixedMinute,
   state,
   anchors,
   onMakeMoreRoom,
   onEditCommitment,
   onAddInWindow,
   onOpenPlan,
+  onTomorrow,
   onSetup,
 }: Props) {
   const { commitments, settings, isExample } = state;
-  const now = useNowMinutes();
+  const minute = useNowMinutes();
+  const now = fixedMinute ?? Math.floor(minute);
+
   const timeline = useMemo(
     () => buildTimeline(commitments, settings.minWindowMinutes),
     [commitments, settings.minWindowMinutes],
   );
-  const [selected, setSelected] = useState<{
-    index: number;
-    fromRow: boolean;
+  const [selection, setSelection] = useState<{
     day: typeof timeline;
+    index: number;
   } | null>(null);
-  const safeSelected = selected?.day === timeline ? selected.index : null;
-  const select = (index: number | null, fromRow = false) =>
-    setSelected(index === null ? null : { index, day: timeline, fromRow });
-  const seg =
-    safeSelected !== null ? timeline.segments[safeSelected] : undefined;
-  const owners = commitments.filter((c) => seg?.ids.includes(c.id));
-  const meaningful = timeline.windows.filter((w) => w.meaningful);
-  const add = (start: number, end: number) =>
-    onAddInWindow(start, end - start === 1440 ? 30 : end);
-  const revealNextAction = useRef(false);
-  const reveal = (node: HTMLButtonElement | null) => {
-    if (node && revealNextAction.current) {
-      node.scrollIntoView({ block: "nearest" });
-      revealNextAction.current = false;
-    }
-  };
-
-  // The five prayers as marks on the dial, taken from the schedule itself.
-  const prayerMarks = useMemo<PrayerMark[]>(
-    () =>
-      PRAYER_NAMES.flatMap((name) => {
-        const c = commitments.find((x) => x.name === name);
-        return c ? [{ name, minute: c.start }] : [];
-      }),
-    [commitments],
+  const [total, setTotal] = useState(false);
+  const index = selection?.day === timeline ? selection.index : null;
+  const selected = index === null ? null : timeline.segments[index];
+  const owners = commitments.filter((c) => selected?.ids.includes(c.id));
+  const prayerMarks = PRAYER_NAMES.flatMap((name) => {
+    const prayer = commitments.find((c) => c.name === name);
+    return prayer ? [{ name, minute: prayer.start }] : [];
+  });
+  const { upcoming, earlier, remaining } = todayOpenings(
+    timeline,
+    commitments,
+    now,
   );
-  const sleepShort = timeline.sleepMinutes < settings.sleepTargetMinutes;
-
-  const selectWindow = (start: number) => {
-    const idx = timeline.segments.findIndex(
-      (s) => s.kind === "free" && s.start === start,
+  const status = liveStatus(commitments, now);
+  const currentGap =
+    selected?.kind === "free"
+      ? upcoming.find((w) => w.segmentStart === selected.start)
+      : undefined;
+  const add = (w: Opening) => onAddInWindow(w.start, w.end);
+  const short = timeline.sleepMinutes < settings.sleepTargetMinutes;
+  const conflicts = timeline.conflicts;
+  const sleep = commitments.find((c) => c.name === "Sleep");
+  const canRefine =
+    remaining > 0 &&
+    !short &&
+    commitments.some((c) => c.flexible && c.start > now && c.end > c.start);
+  const summary = total ? timeline.meaningfulMinutes : remaining;
+  const row = (w: Opening, past = false) => {
+    const length = w.end - w.start;
+    const range = length === 1440 ? "All day" : formatRange(w.start, w.end);
+    const content = (
+      <>
+        <span className="opening-label">
+          {w.label}
+          <small>{range}</small>
+        </span>
+        <span className="opening-duration">
+          {formatCompact(length).replace("h 0", "h ").replace("m", " min")}
+        </span>
+      </>
     );
-    revealNextAction.current = idx >= 0 && safeSelected !== idx;
-    if (idx >= 0) select(safeSelected === idx ? null : idx, true);
+    return past ? (
+      <div key={w.start} className="opening past">
+        {content}
+      </div>
+    ) : (
+      <button
+        type="button"
+        key={w.start}
+        className="opening"
+        data-testid={`button-window-${w.start}`}
+        aria-label={`Add an activity ${w.label}, ${range}, ${formatDuration(length)}`}
+        onClick={() => add(w)}
+      >
+        {content}
+        <span className="opening-plus" aria-hidden="true">
+          +
+        </span>
+      </button>
+    );
   };
-
   return (
     <div className="screen today-layout">
       <div className="today-centerpiece">
+        <p className="today-date">
+          {new Date().toLocaleDateString("en-US", {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+          })}
+          {isExample && " · Example day"}
+        </p>
         <Radial
           timeline={timeline}
-          selected={safeSelected}
-          onSelect={select}
+          selected={index}
+          onSelect={(i) =>
+            setSelection(i === null ? null : { index: i, day: timeline })
+          }
           now={now}
           anchors={anchors}
           prayerMarks={prayerMarks}
         >
-          <div className="hero-time" aria-hidden="true">
-            {formatCompact(timeline.meaningfulMinutes)}
-          </div>
-          <div className="sr-only" aria-live="polite">
-            {formatCompact(timeline.meaningfulMinutes)} open today.
-          </div>
-          <div className="hero-caption" aria-hidden="true">
-            Open today
-          </div>
+          <button
+            type="button"
+            className="dial-total"
+            aria-pressed={total}
+            onClick={() => setTotal((v) => !v)}
+            aria-label={`${formatDuration(summary)} ${total ? "free today" : "free time left"}. Show ${total ? "remaining time" : "full day total"}`}
+          >
+            <span className="hero-time">{formatCompact(summary)}</span>
+            <span className="hero-caption">
+              {total ? "Total free time" : "Free time left"}
+            </span>
+          </button>
         </Radial>
-
-        {/* Quiet inline readout directly on the atmosphere */}
         <div className="segment-readout" aria-live="polite">
-          {seg ? (
+          {selected ? (
             <>
               <div className="readout-title">
-                {seg.kind === "free"
-                  ? formatRange(seg.start, seg.end)
-                  : seg.kind === "conflict"
-                    ? `Overlap: ${seg.names.join(" & ")}`
-                    : seg.names.join(" · ")}
+                {selected.kind === "free"
+                  ? "Free time"
+                  : selected.names.join(" & ")}
               </div>
               <div className="readout-meta">
-                <span>
-                  {seg.kind === "free"
-                    ? `${prayerAnchorLabel(seg.start, seg.end, anchors)} · ${formatDuration(seg.duration)}`
-                    : `${formatRange(seg.start, seg.end)} · ${formatDuration(seg.duration)}`}
-                </span>
+                {selected.duration === 1440
+                  ? "All day"
+                  : formatRange(selected.start, selected.end)}
                 {owners.map((c) => (
                   <button
                     key={c.id}
-                    type="button"
-                    data-testid={`button-edit-${c.id}`}
                     className="inline-action"
+                    data-testid={`button-edit-${c.id}`}
                     onClick={() => onEditCommitment(c)}
                   >
+                    Edit{" "}
                     {owners.length > 1
-                      ? `Edit ${c.name} · ${formatRange(c.start, c.end)}`
-                      : "Edit"}
+                      ? `${c.name} · ${formatTime(c.start)}`
+                      : ""}
                   </button>
                 ))}
-                {seg.kind === "free" && !selected?.fromRow && (
+                {currentGap && (
                   <button
-                    type="button"
                     className="inline-action"
-                    onClick={() => add(seg.start, seg.end)}
+                    onClick={() => add(currentGap)}
                   >
                     + Add here
                   </button>
                 )}
+                <button
+                  className="readout-close"
+                  aria-label="Return to current time"
+                  onClick={() => setSelection(null)}
+                >
+                  ×
+                </button>
               </div>
-              <span className="sr-only">{segmentLabel(seg)}</span>
             </>
           ) : (
-            <p className="readout-hint">
-              Select a time on the dial for details.
-            </p>
+            <>
+              <div className="readout-title">{status.title}</div>
+              <div className="readout-meta">{status.detail}</div>
+            </>
           )}
         </div>
       </div>
-
-      <div className="today-editorial">
-        {(timeline.conflicts.length > 0 || sleepShort) && (
-          <div className="quiet-alert" role="status">
-            {timeline.conflicts.length > 0 && (
-              <p>
-                {timeline.conflicts.map((c) => `${c.a} and ${c.b}`).join("; ")}{" "}
-                overlap.{" "}
-                <button
-                  type="button"
-                  className="inline-action"
-                  onClick={onOpenPlan}
-                >
-                  Adjust in Plan
-                </button>
-              </p>
-            )}
-            {sleepShort && (
-              <p>
-                Planned sleep is {formatCompact(timeline.sleepMinutes)}, below
-                your {formatCompact(settings.sleepTargetMinutes)} target.{" "}
-                <button className="inline-action" onClick={onOpenPlan}>
-                  Edit sleep
-                </button>
-              </p>
-            )}
-          </div>
-        )}
-
-        <section aria-label="Available windows today">
-          <div className="plan-header">
-            <div>
-              <h1 className="editorial-heading">Open times</h1>
-              {isExample && <span className="plan-meta">Example day</span>}
-            </div>
-            <button type="button" className="glass-ghost-sm" onClick={onSetup}>
-              Setup
+      <section className="today-editorial" aria-label="Today’s free time">
+        <div className="free-heading">
+          <h1 className="editorial-heading">Free time</h1>
+          {isExample && (
+            <button className="inline-action" onClick={onSetup}>
+              Create my schedule
+            </button>
+          )}
+        </div>
+        {conflicts.length > 0 ? (
+          <div className="today-warning" role="status">
+            <span>
+              {conflicts[0].a} and {conflicts[0].b} overlap by{" "}
+              {formatDuration(conflicts[0].minutes)}.
+            </span>
+            <button className="inline-action" onClick={onOpenPlan}>
+              {conflicts.length > 1
+                ? `Review ${conflicts.length} overlaps`
+                : "Adjust schedule"}
             </button>
           </div>
-          <div className="windows-panel">
-            {meaningful.length === 0 ? (
-              <p className="editorial-empty">
-                No uninterrupted openings of{" "}
-                {formatDuration(settings.minWindowMinutes)} or more today.{" "}
-                <button className="inline-action" onClick={onOpenPlan}>
-                  Review plan
-                </button>
-              </p>
-            ) : (
-              <div className="windows-editorial">
-                {meaningful.map((w) => {
-                  const isSelected =
-                    seg?.kind === "free" && seg.start === w.start;
-                  const isLongest = w.duration === timeline.longestMinutes;
-
-                  return (
-                    <div className="window-row" key={w.start}>
-                      <button
-                        data-testid={`button-window-${w.start}`}
-                        type="button"
-                        className={`editorial-window ${isLongest ? "is-longest" : ""} ${isSelected ? "is-selected" : ""}`}
-                        aria-pressed={isSelected}
-                        onClick={() => selectWindow(w.start)}
-                      >
-                        <span className="editorial-window-title">
-                          {w.duration === 1440
-                            ? "All day"
-                            : formatRange(w.start, w.end)}
-                        </span>
-                        <span className="editorial-window-time">
-                          {prayerAnchorLabel(w.start, w.end, anchors)}
-                        </span>
-                        <span className="window-duration">
-                          {formatCompact(w.duration)}
-                          {isLongest && meaningful.length > 1 && (
-                            <span className="window-tag">Longest</span>
-                          )}
-                        </span>
-                      </button>
-                      {isSelected && selected?.fromRow && (
-                        <button
-                          type="button"
-                          ref={reveal}
-                          className="inline-action window-add"
-                          data-testid={`add-window-${w.start}`}
-                          onClick={() => add(w.start, w.end)}
-                        >
-                          + Add here
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
-
+        ) : (
+          short && (
+            <div className="today-warning" role="status">
+              <span>
+                {formatCompact(timeline.sleepMinutes)} of sleep · Goal:{" "}
+                {formatCompact(settings.sleepTargetMinutes)}
+              </span>
+              <button
+                className="inline-action"
+                onClick={() => (sleep ? onEditCommitment(sleep) : onOpenPlan)}
+              >
+                {sleep ? "Edit bedtime" : "Plan sleep"}
+              </button>
+            </div>
+          )
+        )}
+        <div className="opening-list">{upcoming.map((w) => row(w))}</div>
+        {!remaining && (
+          <p className="editorial-empty">
+            {timeline.freeMinutes === 0
+              ? "Your day is full."
+              : `No more ${settings.minWindowMinutes}-minute breaks today.`}
+          </p>
+        )}
+        {earlier.length > 0 && (
+          <details className="earlier-times">
+            <summary>
+              <span>Show earlier times</span>
+              <span>Hide earlier times</span>
+            </summary>
+            {earlier.map((w) => row(w, true))}
+          </details>
+        )}
         <div className="today-cta">
+          {canRefine && (
+            <button
+              type="button"
+              className="glass-primary"
+              onClick={onMakeMoreRoom}
+            >
+              {conflicts.length ? "Find more free time" : "Find a longer break"}
+            </button>
+          )}
           <button
             type="button"
-            className="glass-primary"
-            onClick={onMakeMoreRoom}
+            className={canRefine ? "tomorrow-link" : "glass-primary"}
+            onClick={onTomorrow}
           >
-            Make more room
+            View tomorrow’s plan <span aria-hidden="true">→</span>
           </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

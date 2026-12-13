@@ -295,7 +295,7 @@ export function PreferencesSheet({
           className="glass-ghost"
           onClick={onSetup}
         >
-          Guided setup
+          Edit my routine
         </button>
         <div className="pref-section">
           <span className="pref-label">Starting schedules</span>

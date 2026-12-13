@@ -271,6 +271,11 @@ export default function App() {
           <>
             {view === "today" && (
               <Today
+                key={today}
+                onTomorrow={() => {
+                  setSelected(weekDates(today)[1]);
+                  setView("plan");
+                }}
                 state={state}
                 anchors={anchors}
                 onMakeMoreRoom={() => setView("refine")}
@@ -326,6 +331,7 @@ export default function App() {
 
             {view === "refine" && (
               <Refine
+                live
                 state={state}
                 anchors={anchors}
                 onClose={() => setView("today")}

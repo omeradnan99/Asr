@@ -71,12 +71,14 @@ test("overlaps take priority, merged openings avoid false gains and overnight ra
   );
 });
 
-test("Today renders the final total and all five prayer labels immediately", () => {
+test("Today shows the remaining total and all five prayer labels at midnight", () => {
   const html = renderToStaticMarkup(
     createElement(Today, {
+      now: 0,
       state: defaultState(),
       anchors: DEFAULT_ANCHORS,
       onOpenPlan: noop,
+      onTomorrow: noop,
       onEditCommitment: noop,
       onSetup: noop,
       onAddInWindow: noop,
@@ -84,7 +86,7 @@ test("Today renders the final total and all five prayer labels immediately", () 
     }),
   );
   assert.match(html, /8h 15m/);
-  assert.match(html, /Open today/);
+  assert.match(html, /Free time left/);
   assert.equal((html.match(/button-window-/g) ?? []).length, 6);
   for (const name of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"])
     assert.ok(html.includes(`>${name}</text>`));

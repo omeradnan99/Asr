@@ -1,3 +1,4 @@
+import { fitsOpening } from "../engine/today";
 import { Confirm, Modal } from "./Modal";
 import { useState } from "react";
 import {
@@ -69,8 +70,30 @@ export function CommitmentSheet({
 }: Props) {
   const isWindowMode =
     mode === "window" || (initial !== null && isWindowTask(initial.name));
+  const bounded =
+    isWindowMode &&
+    !initial &&
+    defaultStart !== undefined &&
+    defaultEnd !== undefined;
+  const windowEnd = bounded
+    ? defaultStart + (spanMinutes(defaultStart, defaultEnd) || 1440)
+    : 0;
+  const duhaStart =
+    duha && bounded ? Math.max(duha.start, defaultStart) : duha?.start;
   const choices = isWindowMode
-    ? [...WINDOW_TASKS, ...EXTRAS]
+    ? [
+        ...WINDOW_TASKS,
+        ...ACTIVITIES.filter(
+          (a) => a.name === "Workout" || a.name === "Midday Nap",
+        ),
+        ...EXTRAS,
+      ].filter(
+        (a) =>
+          a.name !== "Ishraq/Duha" ||
+          (duha &&
+            duhaStart !== undefined &&
+            duhaStart < Math.min(duha.end, windowEnd)),
+      )
     : ACTIVITIES.filter((a) => !a.isPrayer || initial?.name === a.name);
   const [custom, setCustom] = useState(
     initial && !Object.hasOwn(ACTIVITY_MAP, initial.name) ? initial.name : "",
@@ -88,7 +111,9 @@ export function CommitmentSheet({
   const initEnd = initialDef.isPrayer
     ? (initial?.end ?? initStart)
     : (initial?.end ??
-      defaultEnd ??
+      (bounded && defaultEnd === defaultStart
+        ? mod(initStart + 30)
+        : defaultEnd) ??
       mod(initStart + initialDef.defaultDuration));
 
   const [start, setStart] = useState(toClock(initStart));
@@ -144,7 +169,7 @@ export function CommitmentSheet({
     if (name === "Ishraq/Duha") {
       setFlexible(false);
       if (duha) {
-        const candidate = defaultStart ?? duha.start;
+        const candidate = duhaStart ?? duha.start;
         const begin =
           candidate >= duha.start && candidate < duha.end
             ? candidate
@@ -180,6 +205,10 @@ export function CommitmentSheet({
     if (effectiveEnd === null) return setError("Enter a valid end time.");
     if (!isPrayer && duration === 0)
       return setError("Start and end must be different times.");
+    if (bounded && !fitsOpening(s, effectiveEnd, defaultStart, defaultEnd))
+      return setError(
+        `Choose a time within ${defaultStart === defaultEnd ? "All day" : formatRange(defaultStart, defaultEnd)}.`,
+      );
     if (activityName === "Salah" && salahBlockReason !== null) {
       return setError(salahBlockMessage(salahBlockReason, anchors));
     }
@@ -240,7 +269,7 @@ export function CommitmentSheet({
           {isWindowMode
             ? initial
               ? "Edit task"
-              : "Plan this window"
+              : "What would you like to do?"
             : initial
               ? "Edit session"
               : "Add to my day"}
@@ -256,6 +285,14 @@ export function CommitmentSheet({
       </div>
 
       <form className="sheet-form" onSubmit={handleSubmit} noValidate>
+        {bounded && (
+          <p className="field-hint">
+            {defaultStart === defaultEnd
+              ? "All day"
+              : formatRange(defaultStart, defaultEnd)}{" "}
+            · {formatDuration(windowEnd - defaultStart)} available
+          </p>
+        )}
         <div className="field">
           <span className="field-label">
             {isWindowMode ? "Task" : "Activity"}
@@ -295,7 +332,13 @@ export function CommitmentSheet({
                     data-testid={`button-activity-${a.name}`}
                     onClick={() => !active && selectActivity(a.name)}
                   >
-                    <span>{a.name}</span>
+                    <span>
+                      {isWindowMode && a.name === "Workout"
+                        ? "Exercise"
+                        : isWindowMode && a.name === "Midday Nap"
+                          ? "Nap"
+                          : a.name}
+                    </span>
                     {blocked && <span className="blocked-tag">Blocked</span>}
                   </button>
                 );

@@ -1,3 +1,4 @@
+import { useNowMinutes } from "../hooks";
 import { useMemo, useState } from "react";
 import { compareDays } from "../engine/comparison";
 import { ControlIcon } from "../components/ControlIcon";
@@ -10,6 +11,7 @@ import type { SkyAnchors } from "../sky";
 import type { AppState } from "../store";
 
 interface Props {
+  live?: boolean;
   state: AppState;
   anchors: SkyAnchors;
   onAccept: (proposed: Commitment[]) => void;
@@ -17,18 +19,28 @@ interface Props {
   onPlan: () => void;
 }
 
-export function Refine({ state, anchors, onAccept, onClose, onPlan }: Props) {
+export function Refine({
+  live,
+  state,
+  anchors,
+  onAccept,
+  onClose,
+  onPlan,
+}: Props) {
   const { commitments, settings } = state;
+  const minute = Math.floor(useNowMinutes());
+  const now = live ? minute : undefined;
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [replayCounts, setReplayCounts] = useState<Record<string, number>>({});
 
   const result = useMemo(
     () =>
       refineSchedule(commitments, {
+        now,
         sleepTargetMinutes: settings.sleepTargetMinutes,
         minWindowMinutes: settings.minWindowMinutes,
       }),
-    [commitments, settings.sleepTargetMinutes, settings.minWindowMinutes],
+    [commitments, settings.sleepTargetMinutes, settings.minWindowMinutes, now],
   );
 
   const before = useMemo(
@@ -48,7 +60,9 @@ export function Refine({ state, anchors, onAccept, onClose, onPlan }: Props) {
       ? "Protect your sleep first"
       : result.status === "invalid"
         ? "Check your schedule"
-        : "Your day is already well arranged";
+        : now !== undefined
+          ? "No longer break left today"
+          : "Your day is already well arranged";
   const beforeCount = before.windows.filter((w) => w.meaningful).length;
   const afterCount = after.windows.filter((w) => w.meaningful).length;
 
@@ -64,7 +78,9 @@ export function Refine({ state, anchors, onAccept, onClose, onPlan }: Props) {
         {!improved && (
           <p className="editorial-sub" role="status">
             {commitments.length
-              ? result.message
+              ? now !== undefined && result.status === "no_improvement"
+                ? "There’s no better way to move the remaining flexible activities. Your plan hasn’t changed."
+                : result.message
               : "Add your first commitment in Plan to compare arrangements."}
           </p>
         )}

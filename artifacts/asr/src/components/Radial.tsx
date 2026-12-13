@@ -6,7 +6,7 @@ import { DEFAULT_ANCHORS, skyColorAt, type SkyAnchors } from "../sky";
 
 const C = 200;
 const R = 144;
-const W = 28;
+const W = 32;
 const SLICE = 10;
 
 function point(minute: number, r: number): [number, number] {
@@ -225,7 +225,7 @@ export function Radial({
                   d={d}
                   fill="none"
                   stroke="transparent"
-                  strokeWidth={W + 26}
+                  strokeWidth={W + 32}
                 />
                 <g
                   className="seg"
@@ -263,7 +263,14 @@ export function Radial({
                         className="seg-draw"
                         d={sl.d}
                         fill="none"
-                        stroke={sl.color}
+                        stroke={
+                          s.kind === "masjid" ? "var(--sand-glow)" : sl.color
+                        }
+                        style={
+                          s.kind === "masjid"
+                            ? undefined
+                            : { filter: "saturate(.42) brightness(.82)" }
+                        }
                         strokeLinecap="butt"
                         strokeWidth={width}
                       />
@@ -282,12 +289,22 @@ export function Radial({
           })}
         </g>
 
+        {hasNow && now > 0 && (
+          <path
+            d={arc(0, now, R)}
+            fill="none"
+            stroke="var(--bg-bottom)"
+            strokeWidth={W + 9}
+            strokeOpacity={selected === null ? 0.57 : 0.25}
+            pointerEvents="none"
+          />
+        )}
         {/* The five prayers as fine labelled marks */}
         <g className="prayer-marks" pointerEvents="none">
           {prayerMarks.map((p) => {
             const [ax, ay] = point(p.minute, inner - 3);
             const [bx, by] = point(p.minute, outer + 9);
-            const [lx, ly] = point(p.minute, outer + 16);
+            const [lx, ly] = point(p.minute, outer + 14);
             const cos = Math.cos((p.minute / 1440) * Math.PI * 2 - Math.PI / 2);
             const sin = Math.sin((p.minute / 1440) * Math.PI * 2 - Math.PI / 2);
             const anchor =
@@ -308,7 +325,7 @@ export function Radial({
                   x={lx}
                   y={ly + dy}
                   textAnchor={anchor}
-                  fontSize="11"
+                  fontSize="13"
                   fontWeight="500"
                   fill="var(--dial-prayer-text)"
                   fontFamily="var(--sans)"
