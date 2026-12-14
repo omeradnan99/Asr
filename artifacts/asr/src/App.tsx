@@ -33,7 +33,7 @@ import {
 } from "./engine/prayers";
 import type { QuizAnswers } from "./engine/quiz";
 import { commuteLength, saveEntry } from "./engine/edit";
-import { getBrowserStorage, resetState, type AppState } from "./store";
+import { getBrowserStorage, type AppState } from "./store";
 import type { Commitment, Settings } from "./engine/types";
 import { anchorsFor } from "./sky";
 
@@ -371,22 +371,13 @@ export default function App() {
 
       {prefsOpen && (
         <PreferencesSheet
-          date={date}
           settingsError={settingsError}
           settings={state.settings}
           onSettings={updateSettings}
-          onSetup={() => {
+          onClose={() => {
+            setSettingsError("");
             setPrefsOpen(false);
-            openSetup();
           }}
-          onApplyPreset={(commitments) =>
-            update({ commitments, quizAnswers: undefined })
-          }
-          onReset={() => {
-            setSelected(today);
-            setDays({ [today]: resetState(storage) });
-          }}
-          onClose={() => setPrefsOpen(false)}
         />
       )}
     </div>
